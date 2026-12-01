@@ -554,7 +554,6 @@ class TestParser(unittest.TestCase):
                             ]
                         )
                     ],
-                    caption=Caption(),
                 )
             ]
         )

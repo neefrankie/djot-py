@@ -98,7 +98,7 @@ class TestCursor(unittest.TestCase):
                 end=4,
             ),
             colons='::::',
-            lang_span=Range(
+            name_span=Range(
                 start=5,
                 end=7
             )
