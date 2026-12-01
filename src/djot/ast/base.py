@@ -26,6 +26,10 @@ class HasText(AstNode, ABC):
     text: str
 
 @dataclass(kw_only=True)
+class InlineAtom(AstNode, ABC):
+    pass
+
+@dataclass(kw_only=True)
 class InlineContainer[T: AstNode](HasChildren[T], ABC):
     pass
 
@@ -36,6 +40,7 @@ class InlineLeaf(HasText, ABC):
 InlineNode = (
     InlineContainer
     | InlineLeaf
+    | InlineAtom
 )
 
 @dataclass(kw_only=True)
