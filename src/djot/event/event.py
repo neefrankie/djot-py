@@ -32,10 +32,15 @@ class TablePayload:
 class CheckboxPayload:
     checked: bool
 
+@dataclass(slots=True)
+class DivPayload:
+    name: str
+
 Payload = Union[
     ListPayload,
     TablePayload,
     CheckboxPayload,
+    DivPayload,
 ]
 
 @dataclass(slots=True)
@@ -110,6 +115,15 @@ class Event:
         
         self.payload = CheckboxPayload(
             checked=checked,
+        )
+        return self
+
+    def with_div_name(self, name: str):
+        if self.kind != BlockContainer.DIV:
+            return self
+
+        self.payload = DivPayload(
+            name=name,
         )
         return self
 

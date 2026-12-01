@@ -81,7 +81,7 @@ class Cursor:
     _DELIMITERS = '_*~^+=\'"-'
     _WHITESPACE = ' \t\r\n'
     _SPACE_TAB = ' \t'
-    _DIV_LANG_CHARS: Final = frozenset(string.ascii_letters + string.digits + "-")
+    _DIV_NAME_CHARS: Final = frozenset(string.ascii_letters + string.digits + "-")
     
     def __init__(self, src: str) -> None:
         src = src.replace('\r\n', '\n')
@@ -135,6 +135,9 @@ class Cursor:
             start=min(start, self.length-1),
             end=min(end, self.length-1)
         )
+
+    def span_text(self, span: Range) -> str:
+        return self.src[span.start:span.end+1]
 
     # === Line cursor ===
     def next_line(self) -> bool:
@@ -662,29 +665,29 @@ class Cursor:
             return None
 
         # After '::: '
-        lang_start = self.skip_space_tab(pos + n_colons)
-        lang_end = lang_start
+        name_start = self.skip_space_tab(pos + n_colons)
+        name_end = name_start
 
         # re.compile(r'([\w_-]*)[ \t]*\r?\n', flags=re.ASCII)
         # [\w_-] is equivalent to [a-zA-Z0-9_] plus -.
-        while self.src[lang_end] in self._DIV_LANG_CHARS:
-            lang_end += 1
+        while self.src[name_end] in self._DIV_NAME_CHARS:
+            name_end += 1
 
-        if not self.is_ahead_blank(lang_end):
+        if not self.is_ahead_blank(name_end):
             return None
 
         colon_span = Range(
             start=pos,
-            end=lang_start-1
+            end=name_start-1
         )
 
         return DivFenceToken(
             colon_span=colon_span,
             colons=self.src[pos:pos+n_colons],
-            lang_span=Range(
-                start=lang_start,
-                end=lang_end - 1,
-            ) if lang_end > lang_start else None,
+            name_span=Range(
+                start=name_start,
+                end=name_end - 1,
+            ) if name_end > name_start else None,
         )
 
     def find_div_end(self, pos: int, borders: str) -> Range | None:

@@ -8,7 +8,7 @@ from djot.common import ListStyle
 class DivFenceToken:
     colon_span: Range
     colons: str
-    lang_span: Range | None = None
+    name_span: Range | None = None
 
 @dataclass(slots=True, frozen=True)
 class CodeFenceToken:
