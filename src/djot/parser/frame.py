@@ -11,7 +11,6 @@ from djot.ast import (
     InlineNode,
     BlockNode,
     HasChildren,
-    Caption,
     DefinitionListItem,
     TaskListItem,
     ListItem,
@@ -99,7 +98,7 @@ class Frame:
     row_aligns: Optional[List[Alignment]] = None
     label: str | None = None
 
-    caption: Caption | None = None
+    div_name: str | None = None
     
     @property
     def last_child(self) -> Optional[AstNode]:
@@ -117,6 +116,10 @@ class Frame:
     @property
     def is_div(self) -> bool:
         return self.kind == BlockContainer.DIV
+
+    @property
+    def is_figure(self) -> bool:
+        return self.kind == BlockContainer.DIV and self.div_name == 'figure'
 
     @property
     def is_list(self) -> bool:
@@ -316,7 +319,3 @@ class Frame:
 
     def pop_children_of_type(self, node_type: Type[N]) -> List[N]:
         return [c for c in self.children if isinstance(c, node_type)]
-
-
-    def store_caption(self, node: Caption):
-        self.caption = node
