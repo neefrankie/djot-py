@@ -1,14 +1,15 @@
 from djot.ast import (
     AstNode,
     Caption,
+    CaptionKind,
     Table,
+    Para,
 )
 from djot.event import (
     Event,
     EventKind,
     BlockContainer,
 )
-from djot.logger import logger
 
 from .state import (
     BuildingState,
@@ -18,6 +19,12 @@ from .handler import Handler
 
 
 class CaptionHandler(Handler):
+    """
+    Different from djot.js, which uses caption only for table,
+    we use it for multiple purposes.
+    If `^ caption` is used in a div, it is treated as figure caption.
+    It is only used as table caption when not inside a div.
+    """
     @property
     def event_kind(self) -> EventKind:
         return BlockContainer.CAPTION
@@ -28,21 +35,32 @@ class CaptionHandler(Handler):
 
         last_node = state.last_node
 
-        caption = Caption(
-            attributes=frame.attributes.build(),
-            pos=pos,
-            children=frame.pop_inline_children()
-        )
-        
-        if isinstance(last_node, Table):
-            last_node.caption = caption
+        # Div take precedence over table.
+        # So if caption is inside div, it is treated as figure caption,
+        # even if it follows a table.
+        if state.current_frame.is_figure:
+            return Caption(
+                attributes=frame.attributes.build(),
+                pos=pos,
+                children=frame.pop_inline_children(),
+                kind=CaptionKind.FIGURE
+            )
+
+        elif isinstance(last_node, Table):
+            last_node.caption = Caption(
+                attributes=frame.attributes.build(),
+                pos=pos,
+                children=frame.pop_inline_children(),
+                kind=CaptionKind.TABLE
+            )
             return None
 
-        elif state.current_frame.is_div:
-            state.current_frame.store_caption(caption)
-
         else:
-            return caption
+            return Para(
+                attributes=frame.attributes.build(),
+                pos=pos,
+                children=frame.pop_inline_children()
+            )
 
 
         
