@@ -59,26 +59,35 @@ class FencedDivRule(BlockRule):
             div_colon=token.colons
         )
 
-        events: List[Event] = [
-            Event.enter(
-                copy.copy(token.colon_span),
-                kind=BlockContainer.DIV
-            ) # :::
-        ]
+        start_event = Event.enter(
+            copy.copy(token.colon_span),
+            kind=BlockContainer.DIV
+        ) # :::
 
-        if token.lang_span is not None:
-            events.append(
-                Event.attr(
-                    kind=AttrKind.CLASS,
-                    span=copy.copy(token.lang_span)
-                )
-            )
+        if token.name_span is not None:
+            name = cursor.span_text(token.name_span)
+            start_event.with_div_name(name)
+
+        # events: List[Event] = [
+        #     Event.enter(
+        #         copy.copy(token.colon_span),
+        #         kind=BlockContainer.DIV
+        #     ) # :::
+        # ]
+
+        # if token.name_span is not None:
+        #     events.append(
+        #         Event.attr(
+        #             kind=AttrKind.CLASS,
+        #             span=copy.copy(token.name_span)
+        #         )
+        #     )
 
         cursor.advance_pos(cursor.line_end) # after \n
 
         return OpenResult(
             status=OpenStatus.MATCH_AND_CONSUMED,
-            events=events,
+            events=[start_event],
             frame=container,
         )
 
