@@ -4,12 +4,13 @@ from djot.common import Alignment
 
 from .base import (
     AstNode,
-    HasChildren,
     InlineNode,
+    InlineContainer,
+    BlockContainer,
 )
 
 @dataclass(kw_only=True)
-class Cell(HasChildren[InlineNode], AstNode):
+class Cell(InlineContainer[InlineNode]):
     head: bool
     align: Alignment
 
@@ -19,7 +20,7 @@ class Cell(HasChildren[InlineNode], AstNode):
 
 
 @dataclass(kw_only=True)
-class Row(HasChildren[Cell], AstNode):
+class Row(BlockContainer[Cell]):
     head: bool # true before a separator line.
 
     @property
