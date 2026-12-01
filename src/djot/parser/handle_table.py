@@ -3,6 +3,7 @@ from typing import List, cast
 from djot.ast import (
     AstNode,
     Caption,
+    CaptionKind,
     Table,
     Row,
     Cell,
@@ -42,18 +43,10 @@ class TableHandler(Handler):
         pos = ctx.calc_container_pos(frame, event)
 
         rows = frame.children
-        caption = Caption(
-            children=[]
-        )
-
-        if rows[0].tag == 'caption':
-            caption = cast(Caption, rows[0])
-            rows = rows[1:]
 
         return Table(
             attributes=frame.attributes.build(),
             pos=pos,
-            caption=caption,
             children=cast(List[Row], rows)
         )
 
