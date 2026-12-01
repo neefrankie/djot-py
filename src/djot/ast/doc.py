@@ -1,11 +1,36 @@
 from dataclasses import dataclass
 from typing import Dict
 
-from .base import AstNode, BlockNode, HasChildren
-from .reference import Footnote, Reference
+from .base import (
+    AstNode,
+    HasChildren,
+    BlockNode,
+)
+
+
+# Block elements that does not take part in AST.
+@dataclass(kw_only=True)
+class Footnote(HasChildren[BlockNode]):
+    label: str
+
+    @property
+    def tag(self) -> str:
+        return 'footnote'
 
 @dataclass(kw_only=True)
-class Doc(HasChildren[BlockNode], AstNode):
+class Reference(AstNode):
+    """
+    Handles a reference link definition
+    """
+    label: str
+    destination: str
+
+    @property
+    def tag(self) -> str:
+        return 'reference'
+    
+@dataclass(kw_only=True)
+class Doc(HasChildren[BlockNode]):
     references: Dict[str, Reference]
     footnotes: Dict[str, Footnote]
 
