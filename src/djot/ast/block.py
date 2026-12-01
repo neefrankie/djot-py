@@ -59,13 +59,6 @@ class Div(BlockContainer[BlockNode]):
     @property
     def tag(self) -> str:
         return 'div'
-
-@dataclass(kw_only=True)
-class FigCaption(HasChildren[InlineNode]):
-
-    @property
-    def tag(self) -> str:
-        return 'caption'
     
 @dataclass(kw_only=True)
 class Figure(BlockContainer[BlockNode]):
