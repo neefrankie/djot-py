@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from djot.cursor import Cursor
+from djot.lex.cursor import Cursor
 from djot.event import (
     Event,
 )

@@ -9,7 +9,7 @@ from djot.event import (
     VerbatimKind
 )
 from djot.common import Range
-from djot.cursor import Cursor
+from djot.lex.cursor import Cursor
 from djot.inline.parser import InlineParser
 
 

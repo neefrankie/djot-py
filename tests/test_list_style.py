@@ -11,8 +11,8 @@ from djot.common.list_style import (
     ListStyle,
     ListKind,
 )
-from djot.cursor import Cursor
-from djot.token import ListMarkerToken
+from djot.lex.cursor import Cursor
+from djot.lex.token import ListMarkerToken
 from djot.common import Range
 
 class TestListStyles(unittest.TestCase):

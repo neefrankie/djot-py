@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import List, NamedTuple, Optional
 
-from djot.cursor import Cursor, MatchedRange
+from djot.lex.cursor import Cursor, MatchedRange
 from djot.inline import InlineParser
 from djot.event import (
     BlockContainer,

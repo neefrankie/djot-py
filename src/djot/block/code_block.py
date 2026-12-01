@@ -2,7 +2,7 @@ import copy
 from dataclasses import dataclass
 from typing import List
 
-from djot.cursor import Cursor
+from djot.lex.cursor import Cursor
 from djot.event import (
     BlockContainer,
     Event,

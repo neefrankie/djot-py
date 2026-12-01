@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import List, Optional
 
-from djot.cursor import Cursor
+from djot.lex.cursor import Cursor
 from djot.inline import InlineParser
 from djot.event import (
     Event,

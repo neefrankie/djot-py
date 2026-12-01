@@ -1,6 +1,6 @@
 from typing import Dict, Iterator, List, NamedTuple, Optional
 
-from djot.cursor import (
+from djot.lex.cursor import (
     Cursor,
     LineContext,
 )

@@ -10,7 +10,7 @@ from ..event import (
     InlineContainer,
     InlineLeaf,
 )
-from ..cursor import Cursor
+from ..lex.cursor import Cursor
 from .matcher import Matcher
 from .state import InlineState, Opener
 

@@ -2,13 +2,16 @@ import copy
 from dataclasses import dataclass
 from typing import List
 
-from ..cursor import Cursor
-from ..event import (
+from djot.lex import (
+    Cursor,
+    parse_opening_div,
+    parse_closing_div
+)
+from djot.event import (
     BlockContainer,
-    AttrKind,
     Event,
 )
-from ..logger import logger
+from djot.logger import logger
 
 from .container import ContainerCap
 from .frame import (
@@ -48,7 +51,7 @@ class FencedDivRule(BlockRule):
     def try_open(self, cursor: Cursor) -> OpenResult:
 
         # Find at least 3 colons, following by optional space.
-        token = cursor.find_div_start(cursor.pos)
+        token = parse_opening_div(cursor, cursor.pos)
 
         if token is None:
             return OpenResult.not_matched()
@@ -64,9 +67,8 @@ class FencedDivRule(BlockRule):
             kind=BlockContainer.DIV
         ) # :::
 
-        if token.name_span is not None:
-            name = cursor.span_text(token.name_span)
-            start_event.with_div_name(name)
+        if token.name is not None:
+            start_event.with_div_name(token.name)
 
         # events: List[Event] = [
         #     Event.enter(
@@ -126,7 +128,11 @@ class FencedDivRule(BlockRule):
             )
         
         start_pos = ctx.cursor.pos
-        span = ctx.cursor.find_div_end(start_pos, frame.div_colon)
+        span = parse_closing_div(
+            ctx.cursor,
+            pos=start_pos, 
+            borders=frame.div_colon
+        )
         
         if span is None:
             return ContinueResult(
@@ -172,3 +178,4 @@ class FencedDivRule(BlockRule):
             logger.debug(f'Unclosed div at {ctx.cursor.pos}')
 
         return [event]
+

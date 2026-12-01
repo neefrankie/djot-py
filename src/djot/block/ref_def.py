@@ -2,7 +2,7 @@ import copy
 from dataclasses import dataclass
 from typing import List
 
-from ..cursor import Cursor
+from ..lex.cursor import Cursor
 from ..event import (
     BlockContainer,
     Event,

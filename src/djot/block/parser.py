@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Iterator, List, Optional
 
-from djot.cursor import Cursor
+from djot.lex.cursor import Cursor
 from djot.event import (
     Event,
     BlockLeaf,

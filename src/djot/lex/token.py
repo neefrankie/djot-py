@@ -4,11 +4,7 @@ from typing import List
 from djot.common import Range
 from djot.common import ListStyle
 
-@dataclass(slots=True, frozen=True)
-class DivFenceToken:
-    colon_span: Range
-    colons: str
-    name_span: Range | None = None
+
 
 @dataclass(slots=True, frozen=True)
 class CodeFenceToken:

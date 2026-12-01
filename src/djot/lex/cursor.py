@@ -3,13 +3,12 @@ import re
 import string
 from typing import Final, Iterator, List, NamedTuple, Optional
 
-from .common import Range
+from djot.common import Range
 from djot.common.list_style import (
     ListStyle,
     classify_ordinal,
 )
 from .token import (
-    DivFenceToken,
     CodeFenceToken,
     RefDefToken,
     FootnoteDefToken,
@@ -350,6 +349,18 @@ class Cursor:
 
         return pos
 
+    def skip_space(self, start: int) -> int:
+        newpos = start
+
+        while newpos < self.length:
+            ch = self.src[newpos]
+            if ch not in self._SPACE_TAB:
+                break
+            newpos += 1
+
+        return newpos - start
+
+
     def get_adjusted_text_start(self, indent: Optional[int]) -> int:
         if indent is None:
             return self.pos
@@ -375,6 +386,18 @@ class Cursor:
             i += 1
         
         return i - pos
+
+    def read_div_name(self, pos: int) -> int:
+        # re.compile(r'([\w_-]*)[ \t]*\r?\n', flags=re.ASCII)
+        # [\w_-] is equivalent to [a-zA-Z0-9_] plus -.
+        newpos = pos
+        while newpos < self.length:
+            ch = self.src[newpos]
+            if ch not in self._DIV_NAME_CHARS:
+                break
+            newpos += 1
+
+        return newpos - pos
 
     def char_at(self, pos: int) -> Optional[str]:
         if pos >= self.length:
@@ -652,61 +675,6 @@ class Cursor:
     def find_next_bar_or_tick(self):
         return find(self.src, self._PATT_NEXT_BAR_OR_TICK, self.pos)
 
-    def find_div_start(self, pos: int) -> DivFenceToken | None:
-        if pos < 0 or pos >= self.length:
-            return None
-
-        if self.src[pos] != ':':
-            return None
-
-        # Equivalent to original regex (::::*)[ \t]*
-        n_colons = self.count_char(':', pos)
-        if n_colons < 3:
-            return None
-
-        # After '::: '
-        name_start = self.skip_space_tab(pos + n_colons)
-        name_end = name_start
-
-        # re.compile(r'([\w_-]*)[ \t]*\r?\n', flags=re.ASCII)
-        # [\w_-] is equivalent to [a-zA-Z0-9_] plus -.
-        while self.src[name_end] in self._DIV_NAME_CHARS:
-            name_end += 1
-
-        if not self.is_ahead_blank(name_end):
-            return None
-
-        colon_span = Range(
-            start=pos,
-            end=name_start-1
-        )
-
-        return DivFenceToken(
-            colon_span=colon_span,
-            colons=self.src[pos:pos+n_colons],
-            name_span=Range(
-                start=name_start,
-                end=name_end - 1,
-            ) if name_end > name_start else None,
-        )
-
-    def find_div_end(self, pos: int, borders: str) -> Range | None:
-        # (::::*)[ \t]*\r?\n
-        if pos < 0 or pos >= self.length:
-            return None
-
-        if not self.src.startswith(borders, pos):
-            return None
-
-        end_pos = pos + len(borders) - 1
-
-        if not self.is_ahead_blank(end_pos + 1):
-            return None
-
-        return Range(
-            start=pos,
-            end=end_pos
-        )
 
     def find_code_start(self, pos: int) -> CodeFenceToken | None:
         # (~~~~*|````*)([ \t]*)([^ \t\r\n`]*)[ \t]*\r?\n

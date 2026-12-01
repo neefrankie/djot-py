@@ -5,7 +5,7 @@ from djot.attributes import (
     AttrStatus,
     AttrKind,
 )
-from djot.cursor import Cursor
+from djot.lex.cursor import Cursor
 from djot.event import Event, AttrKind
 from djot.common import Range
 

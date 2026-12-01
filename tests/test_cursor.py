@@ -3,12 +3,14 @@ import unittest
 from typing import List
 
 from djot.common import Range
-from djot.cursor import (
+from djot.lex import (
     Cursor,
     LineContext,
+    parse_opening_div,
+    parse_closing_div,
+    DivStartToken,
 )
-from djot.token import (
-    DivFenceToken,
+from djot.lex.token import (
     CodeFenceToken,
     RefDefToken,
     FootnoteDefToken,
@@ -90,18 +92,15 @@ class TestCursor(unittest.TestCase):
 
         cursor = Cursor(text)
 
-        actual = cursor.find_div_start(0)
+        actual = parse_opening_div(cursor, 0)
 
-        expected = DivFenceToken(
+        expected = DivStartToken(
             colon_span=Range(
                 start=0,
                 end=4,
             ),
             colons='::::',
-            name_span=Range(
-                start=5,
-                end=7
-            )
+            name='foot'
         )
 
         self.assertEqual(actual, expected)
@@ -131,7 +130,7 @@ class TestCursor(unittest.TestCase):
         for text, borders, expected in cases:
             with self.subTest(text):
                 cursor = Cursor(text)
-                actual = cursor.find_div_end(0, borders)
+                actual = parse_closing_div(cursor, 0, borders)
                 self.assertEqual(actual, expected)
 
     def test_code_start(self):

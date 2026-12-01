@@ -3,7 +3,7 @@ from enum import Enum, auto
 from typing import Dict, List, NamedTuple, Optional
 
 from djot.common import Range
-from djot.cursor import Cursor
+from djot.lex.cursor import Cursor
 from djot.event import (
     Event,
     VerbatimKind,

@@ -15,6 +15,7 @@ from djot.ast import (
     Row,
     Cell,
     Caption,
+    CaptionKind,
     CodeBlock,
     BulletList,
     ListItem,
@@ -25,6 +26,7 @@ from djot.ast import (
     DefinitionListItem,
     ThematicBreak,
     Div,
+    Figure,
     Footnote,
     Verbatim,
     NonBreakingSpace,
@@ -175,9 +177,6 @@ class TestParser(unittest.TestCase):
             footnotes={},
             children=[
                 Table(
-                    caption=Caption(
-                        children=[]
-                    ),
                     children=[
                         Row(
                             head=True,
@@ -235,7 +234,8 @@ class TestParser(unittest.TestCase):
                     caption=Caption(
                         children=[
                             Str(text='caption')
-                        ]
+                        ],
+                        kind=CaptionKind.TABLE
                     ),
                     children=[
                         Row(
@@ -554,6 +554,7 @@ class TestParser(unittest.TestCase):
                             ]
                         )
                     ],
+                    name='foo'
                 )
             ]
         )
@@ -593,6 +594,7 @@ class TestParser(unittest.TestCase):
             },
             children=[],
         )
+        self.assertEqual(ast, expected)
 
     def test_verbatim(self):
         ast = parse("x ``` hello ``there ``` x")

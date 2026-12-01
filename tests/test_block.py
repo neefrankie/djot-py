@@ -11,7 +11,7 @@ from djot.event import (
     BlockLeaf,
     AttrKind,
 )
-from djot.cursor import Cursor
+from djot.lex.cursor import Cursor
 from djot.block import EventParser
 from djot.block.table import scan_table_pipe, parse_data_row
 from djot.common import (
@@ -414,8 +414,7 @@ class TestEventParser(unittest.TestCase):
         actual = list(parser.parse())
 
         expected = [
-            Event.enter(Range(0, 4), BlockContainer.DIV),
-            Event.attr(Range(5, 7), AttrKind.CLASS),
+            Event.enter(Range(0, 4), BlockContainer.DIV).with_div_name('foo'),
             Event.enter(Range(10, 10), BlockContainer.PARA),
             Event.str(10, 14),
             Event.exit(Range(15, 15), BlockContainer.PARA),

@@ -6,7 +6,7 @@ from ..event import (
     InlineContainer,
     InlineLeaf
 )
-from ..cursor import Cursor
+from ..lex.cursor import Cursor
 from .state import InlineState
 from .between import BetweenMatcher
 

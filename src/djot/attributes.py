@@ -22,7 +22,7 @@ from enum import Enum
 from typing import List
 
 from .event import Event, AttrKind
-from .cursor import Cursor
+from .lex.cursor import Cursor
 from .common import Range, is_name_char
 
 # states
