@@ -1,22 +1,31 @@
 from abc import ABC, abstractmethod
-from typing import TypeGuard, TypeVar
+from typing import TypeVar
 
 from .base import (
     AstNode,
-    Attributes,
-    InlineNode,
     HasChildren,
     HasText,
+    Attributes,
+    InlineNode,
+    InlineContainer,
+    InlineLeaf,
     BlockNode,
-    Caption,
+    BlockAtom,
+    BlockContainer,
+    BlockLeaf,
 )
-from .doc import Doc
+from .doc import (
+    Doc,
+    Footnote,
+    Reference,
+)
 from .block import (
     Para,
     Heading,
     ThematicBreak,
     Section,
     Div,
+    Figure,
     CodeBlock,
     RawBlock,
     BlockQuote,
@@ -25,10 +34,6 @@ from .block import (
     TaskList,
     DefinitionList,
     Table,
-)
-from .reference import (
-    Footnote,
-    Reference,
 )
 from .list import (
     ListItem,
@@ -41,6 +46,10 @@ from .list import (
 from .table import (
     Row,
     Cell,
+)
+from .caption import (
+    Caption,
+    CaptionKind
 )
 from .inline import (
     Str,
@@ -101,6 +110,10 @@ class Visitor[C, R](ABC):
         pass
 
     @abstractmethod
+    def figure(seld, node: Figure, contexr: C) -> R:
+        pass
+    
+    @abstractmethod
     def code_block(self, node: CodeBlock, context: C) -> R:
         pass
 
@@ -133,7 +146,7 @@ class Visitor[C, R](ABC):
         pass
 
     @abstractmethod
-    def str(self, node: Str, context: C) -> R:
+    def str_(self, node: Str, context: C) -> R:
         pass
 
     @abstractmethod
@@ -277,6 +290,7 @@ def is_block(node: AstNode):
             | ThematicBreak()
             | Section()
             | Div()
+            | Figure()
             | CodeBlock()
             | RawBlock()
             | BulletList()
@@ -326,17 +340,3 @@ def is_inline(node: AstNode) -> bool:
         case _:
             return False
         
-
-def is_row(node: Row | Caption) -> TypeGuard[Row]:
-    match node:
-        case Row(head=_):
-            return True
-        case _:
-            return False
-
-def is_caption(node: Row | Caption) -> TypeGuard[Caption]:
-    match node:
-        case Row(head=_):
-            return False
-        case _:
-            return True
