@@ -85,6 +85,108 @@ C = TypeVar('C')
 R = TypeVar('R')
 
 class Visitor[C, R](ABC):
+    def visit(self, node: AstNode, context: C):
+        match node:
+            case Doc():
+                self.doc(node, context)
+            case Para():
+                self.para(node, context)
+            case Heading():
+                self.heading(node, context)
+            case ThematicBreak():
+                self.thematic_break(node, context)
+            case Section():
+                self.section(node, context)
+            case Div():
+                self.div(node, context)
+            case Figure():
+                self.figure(node, context)
+            case CodeBlock():
+                self.code_block(node, context)
+            case RawBlock():
+                self.raw_block(node, context)
+            case BlockQuote():
+                self.block_quote(node, context)
+            case OrderedList():
+                self.ordered_list(node, context)
+            case BulletList():
+                self.bullet_list(node, context)
+            case TaskList():
+                self.task_list(node, context)
+            case DefinitionList():
+                self.definition_list(node, context)
+            case Table():
+                self.table(node, context)
+            case Str():
+                self.str_(node, context)
+            case SoftBreak():
+                self.soft_break(node, context)
+            case HardBreak():
+                self.hard_break(node, context)
+            case NonBreakingSpace():
+                self.non_breaking_space(node, context)
+            case Symb():
+                self.symb(node, context)
+            case Verbatim():
+                self.verbatim(node, context)
+            case RawInline():
+                self.raw_inline(node, context)
+            case InlineMath():
+                self.inline_math(node, context)
+            case DisplayMath():
+                self.display_math(node, context)
+            case Url():
+                self.url(node, context)
+            case Email():
+                self.email(node, context)
+            case FootnoteReference():
+                self.footnote_reference(node, context)
+            case SmartPunctuation():
+                self.smart_punctuation(node, context)
+            case Emph():
+                self.emph(node, context)
+            case Strong():
+                self.strong(node, context)
+            case Link():
+                self.link(node, context)
+            case Image():
+                self.image(node, context)
+            case Span():
+                self.span(node, context)
+            case Superscript():
+                self.superscript(node, context)
+            case Subscript():
+                self.subscript(node, context)
+            case Insert():
+                self.insert(node, context)
+            case Delete():
+                self.delete(node, context)
+            case DoubleQuoted():
+                self.double_quoted(node, context)
+            case SingleQuoted():
+                self.single_quoted(node, context)
+            case ListItem():
+                self.list_item(node, context)
+            case TaskListItem():
+                self.task_list_item(node, context)
+            case DefinitionListItem():
+                self.definition_list_item(node, context)
+            case Term():
+                self.term(node, context)
+            case Definition():
+                self.definition(node, context)
+            case Row():
+                self.row(node, context)
+            case Cell():
+                self.cell(node, context)
+            case Caption():
+                self.caption(node, context)
+            case Footnote():
+                self.footnote(node, context)
+            case Reference():
+                self.reference(node, context)                
+
+
     @abstractmethod
     def doc(self, node: Doc, context: C) -> R:
         pass
@@ -110,7 +212,7 @@ class Visitor[C, R](ABC):
         pass
 
     @abstractmethod
-    def figure(seld, node: Figure, contexr: C) -> R:
+    def figure(seld, node: Figure, context: C) -> R:
         pass
     
     @abstractmethod
@@ -171,6 +273,10 @@ class Visitor[C, R](ABC):
 
     @abstractmethod
     def raw_inline(self, node: RawInline, context: C) -> R:
+        pass
+
+    @abstractmethod
+    def inline_math(self, node: InlineMath, context: C) -> R:
         pass
 
     @abstractmethod
