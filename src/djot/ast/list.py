@@ -3,14 +3,15 @@ from enum import Enum, StrEnum
 
 from .base import (
     AstNode,
-    HasChildren,
+    BlockContainer,
+    InlineContainer,
     InlineNode,
     BlockNode,
 )
 
 
 @dataclass(kw_only=True)
-class ListItem(HasChildren[BlockNode], AstNode):
+class ListItem(BlockContainer[BlockNode]):
 
     @property
     def tag(self) -> str:
@@ -22,7 +23,7 @@ class CheckboxStatus(Enum):
     UNCHECKED = 1
 
 @dataclass(kw_only=True)
-class TaskListItem(HasChildren[BlockNode], AstNode):
+class TaskListItem(BlockContainer[BlockNode], AstNode):
     checkbox: CheckboxStatus
 
     @property
@@ -43,14 +44,14 @@ further blocks included in the item are assumed to be the _definition_.
 """
 
 @dataclass(kw_only=True)
-class Term(HasChildren[InlineNode], AstNode):
+class Term(BlockContainer[InlineNode]):
 
     @property
     def tag(self) -> str:
         return 'term'
 
 @dataclass(kw_only=True)
-class Definition(HasChildren[BlockNode], AstNode):
+class Definition(BlockContainer[BlockNode]):
 
     @property
     def tag(self) -> str:
