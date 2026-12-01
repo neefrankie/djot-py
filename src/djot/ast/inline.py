@@ -1,16 +1,16 @@
 from dataclasses import dataclass
 from enum import Enum
 
-
 from .base import (
-    HasText,
-    HasChildren,
+    InlineAtom,
+    InlineLeaf,
+    InlineContainer,
     InlineNode,
 )
 
 
 @dataclass(kw_only=True)
-class Str(HasText, InlineNode):
+class Str(InlineLeaf):
 
     @property
     def tag(self) -> str:
@@ -18,25 +18,25 @@ class Str(HasText, InlineNode):
 
 
 @dataclass(kw_only=True)
-class SoftBreak(InlineNode):
+class SoftBreak(InlineAtom):
     @property
     def tag(self) -> str:
         return 'soft_break'
 
 @dataclass(kw_only=True)
-class HardBreak(InlineNode):
+class HardBreak(InlineAtom):
     @property
     def tag(self) -> str:
         return 'hard_break'
 
 @dataclass(kw_only=True)
-class NonBreakingSpace(InlineNode):
+class NonBreakingSpace(InlineAtom):
     @property
     def tag(self) -> str:
         return 'non_breaking_space'
 
 @dataclass(kw_only=True)
-class Symb(InlineNode):
+class Symb(InlineAtom):
     alias: str
 
     @property
@@ -44,7 +44,7 @@ class Symb(InlineNode):
         return 'symb'
     
 @dataclass(kw_only=True)
-class Verbatim(HasText, InlineNode):
+class Verbatim(InlineLeaf):
     """
     Verbatim content begins with a string of consecutive characters ` and 
     ends with an equal-lengthed string of consecutive backtick characters.
@@ -55,7 +55,7 @@ class Verbatim(HasText, InlineNode):
         return 'verbatim'
 
 @dataclass(kw_only=True)
-class RawInline(HasText, InlineNode):
+class RawInline(InlineLeaf):
     """
     Raw inline content in any format may be included using a verbatim
     span followed by  {=FORMAT}:
@@ -70,7 +70,7 @@ class RawInline(HasText, InlineNode):
         return 'raw_inline'
 
 @dataclass(kw_only=True)
-class InlineMath(HasText, InlineNode):
+class InlineMath(InlineLeaf):
     """
     Einstein derived $`e=mc^2`
     """
@@ -80,7 +80,7 @@ class InlineMath(HasText, InlineNode):
         return 'inline_math'
 
 @dataclass(kw_only=True)
-class DisplayMath(HasText, InlineNode):
+class DisplayMath(InlineLeaf):
     """
     $$` x^n + y^n = z^n `
     """
@@ -89,7 +89,7 @@ class DisplayMath(HasText, InlineNode):
         return 'display_math'
 
 @dataclass(kw_only=True)
-class Url(HasText, InlineNode):
+class Url(InlineLeaf):
     """
     <https://pandoc.org/lua-filters>
     """
@@ -99,7 +99,7 @@ class Url(HasText, InlineNode):
         return 'url'
 
 @dataclass(kw_only=True)
-class Email(HasText, InlineNode):
+class Email(InlineLeaf):
     """
     <me@example.com>
     """
@@ -109,7 +109,7 @@ class Email(HasText, InlineNode):
         return 'email'
 
 @dataclass(kw_only=True)
-class FootnoteReference(HasText, InlineNode):
+class FootnoteReference(InlineLeaf):
     """
     Here is the reference.[^foo]
     """
@@ -127,7 +127,7 @@ class SmartPunctType(Enum):
     EN_DASH = 6
 
 @dataclass(kw_only=True)
-class SmartPunctuation(HasText, InlineNode):
+class SmartPunctuation(InlineLeaf):
     type: SmartPunctType
 
     @property
@@ -135,21 +135,21 @@ class SmartPunctuation(HasText, InlineNode):
         return 'smart_punctuation'
 
 @dataclass(kw_only=True)
-class Emph(HasChildren[InlineNode], InlineNode):
+class Emph(InlineContainer[InlineNode]):
 
     @property
     def tag(self) -> str:
         return 'emph'
 
 @dataclass(kw_only=True)
-class Strong(HasChildren[InlineNode], InlineNode):
+class Strong(InlineContainer[InlineNode]):
 
     @property
     def tag(self) -> str:
         return 'strong'
 
 @dataclass(kw_only=True)
-class Link(HasChildren[InlineNode], InlineNode):
+class Link(InlineContainer[InlineNode]):
     """
     Inline link: [My link text](http://example.com)
     Reference link: [My link text][foo bar]
@@ -169,7 +169,7 @@ class Link(HasChildren[InlineNode], InlineNode):
         return 'link'
 
 @dataclass(kw_only=True)
-class Image(HasChildren[InlineNode], InlineNode):
+class Image(InlineContainer[InlineNode]):
     """
     Inline:
 
@@ -191,7 +191,7 @@ class Image(HasChildren[InlineNode], InlineNode):
         return 'image'
 
 @dataclass(kw_only=True)
-class Span(HasChildren[InlineNode], InlineNode):
+class Span(InlineContainer[InlineNode]):
     """
     I can be helpful to [read the manual]{.big .red}.
     """
@@ -201,14 +201,14 @@ class Span(HasChildren[InlineNode], InlineNode):
         return 'span'
 
 @dataclass(kw_only=True)
-class Mark(HasChildren[InlineNode], InlineNode):
+class Mark(InlineContainer[InlineNode]):
 
     @property
     def tag(self) -> str:
         return 'mark'
 
 @dataclass(kw_only=True)
-class Superscript(HasChildren[InlineNode], InlineNode):
+class Superscript(InlineContainer[InlineNode]):
     """
     djot^TM^
     """
@@ -218,7 +218,7 @@ class Superscript(HasChildren[InlineNode], InlineNode):
         return 'superscript'
 
 @dataclass(kw_only=True)
-class Subscript(HasChildren[InlineNode], InlineNode):
+class Subscript(InlineContainer[InlineNode]):
     """
     H~2~O
     """
@@ -228,7 +228,7 @@ class Subscript(HasChildren[InlineNode], InlineNode):
         return 'subscript'
 
 @dataclass(kw_only=True)
-class Insert(HasChildren[InlineNode], InlineNode):
+class Insert(InlineContainer[InlineNode]):
     """
     {+nice+}
     """
@@ -238,7 +238,7 @@ class Insert(HasChildren[InlineNode], InlineNode):
         return 'insert'
 
 @dataclass(kw_only=True)
-class Delete(HasChildren[InlineNode], InlineNode):
+class Delete(InlineContainer[InlineNode]):
     """
     {-mean-}
     """
@@ -248,14 +248,14 @@ class Delete(HasChildren[InlineNode], InlineNode):
         return 'delete'
 
 @dataclass(kw_only=True)
-class DoubleQuoted(HasChildren[InlineNode], InlineNode):
+class DoubleQuoted(InlineContainer[InlineNode]):
 
     @property
     def tag(self) -> str:
         return 'double_quoted'
 
 @dataclass(kw_only=True)
-class SingleQuoted(HasChildren[InlineNode], InlineNode):
+class SingleQuoted(InlineContainer[InlineNode]):
 
     @property
     def tag(self) -> str:
