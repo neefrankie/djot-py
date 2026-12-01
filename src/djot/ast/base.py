@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Dict, Generic, List, Sequence, TypeVar
+from typing import Dict, Sequence
 
 from djot.common import Pos
 
@@ -17,32 +17,41 @@ class AstNode(ABC):
     def tag(self) -> str:
         pass
 
-
-T = TypeVar("T")
-
 @dataclass(kw_only=True)
-class HasChildren(Generic[T], ABC):
+class HasChildren[T: AstNode](AstNode, ABC):
     children: Sequence[T] = field(default_factory=list)
 
 @dataclass(kw_only=True)
-class HasText(ABC):
+class HasText(AstNode, ABC):
     text: str
 
 @dataclass(kw_only=True)
-class InlineNode(AstNode, ABC):
+class InlineContainer[T: AstNode](HasChildren[T], ABC):
     pass
 
-
-# sub-categorize block nodes.
-# footnote and reference are not taken into the tree.
 @dataclass(kw_only=True)
-class BlockNode(AstNode, ABC):
+class InlineLeaf(HasText, ABC):
     pass
 
+InlineNode = (
+    InlineContainer
+    | InlineLeaf
+)
 
 @dataclass(kw_only=True)
-class Caption(HasChildren[InlineNode], AstNode):
+class BlockAtom(AstNode, ABC):
+    pass
 
-    @property
-    def tag(self) -> str:
-        return 'caption'
+@dataclass(kw_only=True)
+class BlockContainer[T: AstNode](HasChildren[T], ABC):
+    pass
+
+@dataclass(kw_only=True)
+class BlockLeaf(HasText, ABC):
+    pass
+
+BlockNode = (
+    BlockContainer
+    | BlockLeaf
+    | BlockAtom
+)
