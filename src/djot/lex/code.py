@@ -26,7 +26,7 @@ def parse_opening_code(cursor: Cursor, pos: int) -> CodeStartToken | None:
 
     
     pos += border_len
-    pos += cursor.skip_space(pos)
+    pos += cursor.peek_indent(pos)
 
     lang_start = pos
     lang_len = cursor.read_code_lang(pos)

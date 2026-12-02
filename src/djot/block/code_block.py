@@ -55,7 +55,9 @@ class CodeBlockRule(BlockRule):
     
     """
     kind: ContainerCap = ContainerCap.BLOCK
-    accepts_content: ContainerCap = ContainerCap.TEXT
+    # Determine how to handle verbatim content
+    # This should stop opening new containers.
+    accepts_content: ContainerCap = ContainerCap.TEXT 
 
     def try_open(self, cursor: Cursor) -> OpenResult:
         # Find at least three ~ or ` (capture 0), 
@@ -135,7 +137,7 @@ class CodeBlockRule(BlockRule):
 
         # If we find ending token, it should stop at this container.
         return ContinueResult(
-            frame_action=FrameAction.IMPLICIT_CLOSE,
+            frame_action=FrameAction.EXPLICIT_CLOSE,
             line_action=LineAction.CONSUMED,
         )
 

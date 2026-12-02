@@ -32,9 +32,6 @@ class BlockState:
     def last_frame_index(self) -> int:
         return len(self.frame_stack) - 1
 
-    def get_adjusted_text_start(self, indent: int | None):
-        return self.cursor.get_adjusted_text_start(indent)
-
     def last_matched_container(self, idx: int) -> Optional[BlockFrame]:
         if not self.frame_stack:
             return None

@@ -92,6 +92,7 @@ class Cursor:
 
         # Current line context
         self._pos = -1
+        # Indentation from line start to a block's first non-space character
         self._indent = 0
         self._line_start = -1
 
@@ -240,19 +241,37 @@ class Cursor:
         For example, `>   # Heading`.
         To determine a heading, you only need to know how many spaces
         before # and after >, not how many leading spaces there are in this line.
-
-        NOTE:
-        There's a potential bug in this method.
-        If you accidentially called this method
-        twice consecutively, the indent will be erased.
         """
         newpos = self.pos
 
         while newpos < self.length and self.src[newpos] in self._SPACE_TAB:
             newpos += 1
 
-        self._indent = newpos - self.pos
+        self._indent = newpos - self._line_ctx.start
         self._pos = newpos
+
+    def peek_indent(self, start: int) -> int:
+        if start >= self.length:
+            return 0
+
+        if self.src[start] not in self._SPACE_TAB:
+            return 0
+        
+        newpos = start
+
+        while newpos < self.length:
+            ch = self.src[newpos]
+            if ch not in self._SPACE_TAB:
+                break
+            newpos += 1
+
+        return newpos - start
+
+    def skip_space_tab(self, pos: int) -> int:
+        while pos < self.length and self.src[pos] in self._SPACE_TAB:
+            pos += 1
+
+        return pos
 
 
     # === Whitespace ===
@@ -288,12 +307,6 @@ class Cursor:
 
         # not "" == True
         return not self.src[start:end].strip(' \t')
-
-    def is_blank_span(self, start: int, end: int) -> bool:
-        if self.src[end] == '\n':
-            return all(c in self._SPACE_TAB for c in self.src[start:end])
-
-        return all(c in self._SPACE_TAB for c in self.src[start:end+1])
 
     def is_whitespace(self, pos: int) -> bool:
         if pos < 0 or pos >= self.length:
@@ -348,31 +361,18 @@ class Cursor:
 
         return end
 
-    def skip_space_tab(self, pos: int) -> int:
-        while pos < self.length and self.src[pos] in self._SPACE_TAB:
-            pos += 1
-
-        return pos
-
-    def skip_space(self, start: int) -> int:
-        newpos = start
-
-        while newpos < self.length:
-            ch = self.src[newpos]
-            if ch not in self._SPACE_TAB:
-                break
-            newpos += 1
-
-        return newpos - start
-
-
-    def get_adjusted_text_start(self, indent: Optional[int]) -> int:
+    def compensate_verbatim_start(self, indent: Optional[int]) -> int:
+        """
+        Step cursor backward for verbatim.
+        When handling verbatim content, the cursor might already
+        moved forward. We have to compensate the cursor movement.
+        """
         if indent is None:
             return self.pos
         if self.indent <= indent:
             return self.pos
 
-        return self.pos - (self.indent - indent) # does this amount to indent itself?
+        return self.pos - self.indent + indent
     
 
     # === Repeated delimiters
@@ -432,9 +432,6 @@ class Cursor:
 
         return None
 
-    def find(self, patt: re.Pattern) -> Optional[MatchedRange]:
-        return find(self.src, patt, self.pos)
-
     # === Char predicates ===
 
     def is_newline(self, pos: int) -> bool:
@@ -454,9 +451,15 @@ class Cursor:
         return self.src[self.pos] == '>' and self.src[self.pos+1] in self._WHITESPACE
 
     def is_left_brace(self, pos: int) -> bool:
+        if pos < 0 or pos + 1 >= self.length:
+            return False
+        
         return self.src[pos] == '{'
 
     def is_right_brace(self, pos: int) -> bool:
+        if pos < 0 or pos + 1 >= self.length:
+            return False
+        
         return self.src[pos] == '}'
 
     def has_brace(self, i: int) -> bool:

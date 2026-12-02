@@ -90,6 +90,7 @@ class EventParser:
             return events
 
         logger.debug(f'=== Stage: try open ===\n')
+        self.state.cursor.skip_frame_space()
         # Check for new container
         frame = self._try_open_new_frame(
             frame.last_matched_idx
@@ -104,6 +105,8 @@ class EventParser:
             return events
 
         logger.debug(f'=== Stage: handle lazy content ===\n')
+        self.state.cursor.skip_frame_space()
+
         close_events = self._close_unmatched_if_not_lazy(
             last_matched_idx=frame.last_matched_idx,
             new_starts_created=frame.new_starts_created
@@ -259,7 +262,7 @@ class EventParser:
 
     def _try_open_new_frame(self, last_matched_idx: int) -> LineStepFrame:
         logger.debug(f'## {self.state.cursor.pos}: Try open new containers\n')
-        self.state.cursor.skip_frame_space()
+        
 
         # In djot.js, it uses let isBlank = (self.pos === self.starteol);
         # However, the logic here is not actually ask if the line is blank.
@@ -328,10 +331,14 @@ class EventParser:
                         if result.frame is not None:
                             last_matched_idx = self.state.last_frame_index
                             parent = self.state.frame_stack[last_matched_idx]
-
+                        
+                        # only skip space if open succeeds
                         self.state.cursor.skip_frame_space()
 
                         if rule.accepts_blocks():
+                            # Ensure while loop continues.
+                            # Since all rules handle block, once a rule does
+                            # not accept block as child, we should stop snipping
                             more_frames_required = True
                             break
                         else:
@@ -401,8 +408,7 @@ class EventParser:
         > Blockquote paragraph
         Paragraph continnued.
         """
-        self.state.cursor.skip_frame_space()
-
+        
         is_eol = self.state.cursor.is_eol_reached
         
         tip = self.state.top_frame
@@ -453,8 +459,8 @@ class EventParser:
 
         # Top container is text leaf.
         if frame.rule.accepts_text_only():
-            logger.debug(f'{self.state.cursor.pos}. Top frame accepts text-only. Parse text.')
-            events.append(self._parse_text(frame))
+            logger.debug(f'{self.state.cursor.pos}. Top frame accepts text-only.')
+            events.append(self._parse_verb_text(frame))
         # Top container is inline.
         elif frame.rule.accepts_inline_only and not is_eol:
             logger.debug(f'{self.state.cursor.pos}. Top frame accepts inline-only. Parse inline.')
@@ -518,10 +524,12 @@ class EventParser:
         else:
             logger.debug(f'{self.state.cursor.pos}. No inline parser.')
 
-    def _parse_text(self, tip: BlockFrame) -> Event:
+    def _parse_verb_text(self, tip: BlockFrame) -> Event:
         """Code block"""
-        start_pos = self.state.get_adjusted_text_start(tip.indent)
-        logger.debug(f'{self.state.cursor.pos}. Text only.')
+        logger.debug(f'{self.state.cursor.pos}. Parse verbatim text.')
+        logger.debug(f'{tip}. tip.indent: {tip.indent}. current indent: {self.state.cursor.indent}')
+        start_pos = self.state.cursor.compensate_verbatim_start(tip.indent)
+        logger.debug(f'{start_pos}. Verbatim text start position compensated.')
         event = Event.leaf(
             kind=InlineLeaf.STR,
             span=self.state.cursor.new_span(start_pos, self.state.cursor.line_end)
