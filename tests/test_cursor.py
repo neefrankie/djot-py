@@ -9,7 +9,8 @@ from djot.lex import (
     parse_opening_div,
     parse_closing_div,
     DivStartToken,
-    parse_code_start,
+    parse_opening_code,
+    parse_closing_code,
     CodeStartToken,
 )
 from djot.lex.token import (
@@ -187,7 +188,7 @@ class TestCursor(unittest.TestCase):
         for text, expected in cases:
             with self.subTest(text):
                 cursor = Cursor(text)
-                actual = parse_code_start(cursor, 0)
+                actual = parse_opening_code(cursor, 0)
                 self.assertEqual(actual, expected)
 
     def test_code_end(self):
@@ -214,7 +215,7 @@ class TestCursor(unittest.TestCase):
 
         for text, borders, expected in cases:
             cursor = Cursor(text)
-            actual = cursor.find_code_end(0, borders)
+            actual = parse_closing_code(cursor, 0, borders)
             self.assertEqual(actual, expected)
 
     def test_ref_def(self):
