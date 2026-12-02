@@ -25,7 +25,7 @@ def parse_opening_div(cursor: Cursor, pos: int) -> DivStartToken | None:
 
     # After '::: '
     pos += colon_len
-    pos += cursor.skip_space(pos)
+    pos += cursor.peek_indent(pos)
 
     name_start = pos
     name_len = cursor.read_div_name(pos)
