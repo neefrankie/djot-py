@@ -685,24 +685,6 @@ class Cursor:
         return find(self.src, self._PATT_NEXT_BAR_OR_TICK, self.pos)
 
 
-    def find_code_end(self, pos: int, borders: str) -> Range | None:
-        # (~~~~*|````*)[ \t]*\r?\n
-        if pos < 0 or pos >= self.length:
-            return None
-
-        if not self.src.startswith(borders, pos):
-            return None
-
-        end_pos = pos + len(borders) - 1
-
-        if not self.is_ahead_blank(end_pos + 1):
-            return None
-
-        return Range(
-            start=pos,
-            end=end_pos,
-        )
-
     def find_raw_attribute(self, start: int, limit: int) -> Optional[Range]:
         # re.compile(r'\{=[^\s{}`]+\}', flags=re.ASCII)
         # {=FORMAT}

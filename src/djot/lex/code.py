@@ -10,7 +10,7 @@ class CodeStartToken(NamedTuple):
     lang_span: Range | None = None
     is_raw: bool = False
 
-def parse_code_start(cursor: Cursor, pos: int) -> CodeStartToken | None:
+def parse_opening_code(cursor: Cursor, pos: int) -> CodeStartToken | None:
     # (~~~~*|````*)([ \t]*)([^ \t\r\n`]*)[ \t]*\r?\n
     border_char = cursor.char_at(pos)
     if border_char is None or border_char not in '`~':
@@ -53,3 +53,21 @@ def parse_code_start(cursor: Cursor, pos: int) -> CodeStartToken | None:
     )
 
     return token
+
+def parse_closing_code(cursor: Cursor, pos: int, borders: str) -> Range | None:
+    # (~~~~*|````*)[ \t]*\r?\n
+    if pos < 0 or pos >= cursor.length:
+        return None
+
+    if not cursor.src.startswith(borders, pos):
+        return None
+
+    end_pos = pos + len(borders) - 1
+
+    if not cursor.is_ahead_blank(end_pos + 1):
+        return None
+
+    return Range(
+        start=pos,
+        end=end_pos,
+    )

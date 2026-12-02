@@ -4,7 +4,8 @@ from typing import List
 
 from djot.lex import (
     Cursor,
-    parse_code_start
+    parse_opening_code,
+    parse_closing_code,
 )
 from djot.event import (
     BlockContainer,
@@ -62,7 +63,7 @@ class CodeBlockRule(BlockRule):
         # anything but whitespace or ` (capture 2),
         # followed by optional space, followed by newline.
         pos = cursor.pos
-        token = parse_code_start(cursor, pos)
+        token = parse_opening_code(cursor, pos)
         if not token:
             return OpenResult.not_matched()
 
@@ -119,7 +120,7 @@ class CodeBlockRule(BlockRule):
         # Similar to fenced div, if we didn't find ending markup,
         # yield to inner nodes.
         pos = ctx.cursor.pos
-        span = ctx.cursor.find_code_end(pos, frame.code_fence)
+        span = parse_closing_code(ctx.cursor, pos, frame.code_fence)
         if span is None:
             return ContinueResult(
                 frame_action=FrameAction.PRESERVE,
