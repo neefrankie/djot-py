@@ -10,6 +10,6 @@ from .div import (
 )
 from .code import (
     CodeStartToken,
-    parse_code_start,
-    parse_code_end,
+    parse_opening_code,
+    parse_closing_code,
 )
