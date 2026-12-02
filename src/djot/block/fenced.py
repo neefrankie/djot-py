@@ -10,6 +10,7 @@ from djot.lex import (
 from djot.event import (
     BlockContainer,
     Event,
+    InlineLeaf,
 )
 from djot.logger import logger
 
@@ -62,34 +63,26 @@ class FencedDivRule(BlockRule):
             div_colon=token.colons
         )
 
-        start_event = Event.enter(
-            copy.copy(token.colon_span),
-            kind=BlockContainer.DIV
-        ) # :::
+        events: List[Event] = [
+            Event.enter(
+                copy.copy(token.colon_span),
+                kind=BlockContainer.DIV
+            ) # :::
+        ]
 
-        if token.name is not None:
-            start_event.with_div_name(token.name)
-
-        # events: List[Event] = [
-        #     Event.enter(
-        #         copy.copy(token.colon_span),
-        #         kind=BlockContainer.DIV
-        #     ) # :::
-        # ]
-
-        # if token.name_span is not None:
-        #     events.append(
-        #         Event.attr(
-        #             kind=AttrKind.CLASS,
-        #             span=copy.copy(token.name_span)
-        #         )
-        #     )
+        if token.name_span is not None:
+            events.append(
+                Event.leaf(
+                    kind=InlineLeaf.DIV_NAME,
+                    span=copy.copy(token.name_span)
+                )
+            )
 
         cursor.advance_pos(cursor.line_end) # after \n
 
         return OpenResult(
             status=OpenStatus.MATCH_AND_CONSUMED,
-            events=[start_event],
+            events=events,
             frame=container,
         )
 
