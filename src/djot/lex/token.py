@@ -5,14 +5,6 @@ from djot.common import Range
 from djot.common import ListStyle
 
 
-
-@dataclass(slots=True, frozen=True)
-class CodeFenceToken:
-    border_span: Range
-    borders: str
-    lang_span: Range | None = None
-    is_raw: bool = False
-
 @dataclass(slots=True, frozen=True)
 class RefDefToken:
     label_span: Range

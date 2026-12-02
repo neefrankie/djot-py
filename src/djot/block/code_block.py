@@ -2,7 +2,10 @@ import copy
 from dataclasses import dataclass
 from typing import List
 
-from djot.lex.cursor import Cursor
+from djot.lex import (
+    Cursor,
+    parse_code_start
+)
 from djot.event import (
     BlockContainer,
     Event,
@@ -59,7 +62,7 @@ class CodeBlockRule(BlockRule):
         # anything but whitespace or ` (capture 2),
         # followed by optional space, followed by newline.
         pos = cursor.pos
-        token = cursor.find_code_start(pos)
+        token = parse_code_start(cursor, pos)
         if not token:
             return OpenResult.not_matched()
 

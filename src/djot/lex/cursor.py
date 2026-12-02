@@ -9,7 +9,6 @@ from djot.common.list_style import (
     classify_ordinal,
 )
 from .token import (
-    CodeFenceToken,
     RefDefToken,
     FootnoteDefToken,
     ListMarkerToken,
@@ -137,6 +136,12 @@ class Cursor:
 
     def span_text(self, span: Range) -> str:
         return self.src[span.start:span.end+1]
+
+    def char_at(self, pos: int) -> Optional[str]:
+        if pos >= self.length:
+            return None
+
+        return self.src[pos]
 
     # === Line cursor ===
     def next_line(self) -> bool:
@@ -399,11 +404,15 @@ class Cursor:
 
         return newpos - pos
 
-    def char_at(self, pos: int) -> Optional[str]:
-        if pos >= self.length:
-            return None
+    def read_code_lang(self, pos: int) -> int:
+        newpos = pos
+        while newpos < self.length:
+            ch = self.src[newpos]
+            if ch in self._WHITESPACE:
+                break
+            newpos += 1
 
-        return self.src[pos]
+        return newpos - pos
 
 
     def find_special(self, start: int, end: int) -> Optional[int]:
@@ -675,45 +684,6 @@ class Cursor:
     def find_next_bar_or_tick(self):
         return find(self.src, self._PATT_NEXT_BAR_OR_TICK, self.pos)
 
-
-    def find_code_start(self, pos: int) -> CodeFenceToken | None:
-        # (~~~~*|````*)([ \t]*)([^ \t\r\n`]*)[ \t]*\r?\n
-        if self.src[pos] != '`' and self.src[pos] != '~':
-            return None
-
-        border_char = self.src[pos]
-
-        border_len = self.count_char(border_char, pos)
-
-        if border_len < 3:
-            return None
-
-        lang_start = self.skip_space_tab(pos + border_len)
-        lang_end = lang_start
-
-        while self.src[lang_end] not in self._WHITESPACE:
-            lang_end += 1
-
-        if not self.is_ahead_blank(lang_end):
-            return None
-
-        border_span = Range(
-            start=pos,
-            end=pos + border_len - 1,
-        )
-        is_raw = self.src[lang_start] == '='
-
-        token = CodeFenceToken(
-            border_span=border_span,
-            borders=self.src[pos:pos+border_len],
-            lang_span=Range(
-                start=lang_start,
-                end=lang_end - 1
-            ) if lang_end > lang_start else None,
-            is_raw=is_raw,
-        )
-
-        return token
 
     def find_code_end(self, pos: int, borders: str) -> Range | None:
         # (~~~~*|````*)[ \t]*\r?\n

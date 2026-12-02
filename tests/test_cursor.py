@@ -9,9 +9,10 @@ from djot.lex import (
     parse_opening_div,
     parse_closing_div,
     DivStartToken,
+    parse_code_start,
+    CodeStartToken,
 )
 from djot.lex.token import (
-    CodeFenceToken,
     RefDefToken,
     FootnoteDefToken,
 )
@@ -97,10 +98,13 @@ class TestCursor(unittest.TestCase):
         expected = DivStartToken(
             colon_span=Range(
                 start=0,
-                end=4,
+                end=3,
             ),
             colons='::::',
-            name='foot'
+            name_span=Range(
+                start=5,
+                end=7,
+            ),
         )
 
         self.assertEqual(actual, expected)
@@ -138,7 +142,7 @@ class TestCursor(unittest.TestCase):
             (
             #    012345678901
                 "```` python\n",
-                CodeFenceToken(
+                CodeStartToken(
                     border_span=Range(
                         start=0,
                         end=3,
@@ -153,7 +157,7 @@ class TestCursor(unittest.TestCase):
             (
             #    01234
                 "````\n",
-                CodeFenceToken(
+                CodeStartToken(
                     border_span=Range(
                         start=0,
                         end=3,
@@ -165,7 +169,7 @@ class TestCursor(unittest.TestCase):
             (
             #    012345678901
                 "```` =html\n",
-                CodeFenceToken(
+                CodeStartToken(
                     border_span=Range(
                         start=0,
                         end=3,
@@ -183,7 +187,7 @@ class TestCursor(unittest.TestCase):
         for text, expected in cases:
             with self.subTest(text):
                 cursor = Cursor(text)
-                actual = cursor.find_code_start(0)
+                actual = parse_code_start(cursor, 0)
                 self.assertEqual(actual, expected)
 
     def test_code_end(self):
