@@ -414,7 +414,8 @@ class TestEventParser(unittest.TestCase):
         actual = list(parser.parse())
 
         expected = [
-            Event.enter(Range(0, 4), BlockContainer.DIV).with_div_name('foo'),
+            Event.enter(Range(0, 3), BlockContainer.DIV),
+            Event.leaf(Range(5, 7), InlineLeaf.DIV_NAME),
             Event.enter(Range(10, 10), BlockContainer.PARA),
             Event.str(10, 14),
             Event.exit(Range(15, 15), BlockContainer.PARA),

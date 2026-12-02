@@ -12,6 +12,5 @@ from .event import (
     ListPayload,
     TablePayload,
     CheckboxPayload,
-    DivPayload,
     Event,
 )
