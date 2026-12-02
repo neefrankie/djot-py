@@ -58,6 +58,7 @@ class InlineContainer(Enum):
 class InlineLeaf(Enum):
     CHECKBOX = auto() # X
     CODE_LANGUAGE = auto()
+    DIV_NAME = auto()
     EM_DASH = auto() # ---
     EN_DASH = auto() # --
     ELLIPSES = auto() # ...
