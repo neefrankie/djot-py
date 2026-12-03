@@ -2,9 +2,6 @@ from enum import Enum, StrEnum, auto
 from dataclasses import dataclass
 from typing import List, NamedTuple
 
-_LOWER_ROMAN = "ivxlcdm"
-_UPPER_ROMAN = "IVXLCDM"
-
 class BulletKind(StrEnum):
     PLUS = '+'
     DASH = '-'
@@ -142,46 +139,6 @@ class ListStyle:
             case ListKind.ORDERED:
                 assert self.ordered is not None
                 return str(self.ordered)
-
-
-
-def classify_ordinal(ordinal: str) -> List[OrdinalKind]:
-    if len(ordinal) == 1:
-        if '0' <= ordinal <= '9':
-            return [OrdinalKind.DECIMAL]
-        
-        if ordinal in _LOWER_ROMAN:
-            return [
-                OrdinalKind.ROMAN_LOWER,
-                OrdinalKind.ALPHA_LOWER
-            ]
-
-        if ordinal in _UPPER_ROMAN:
-            return [
-                OrdinalKind.ROMAN_UPPER,
-                OrdinalKind.ALPHA_UPPER
-            ]
-
-        if 'a' <= ordinal <= 'z':
-            return [OrdinalKind.ALPHA_LOWER]
-        if 'A' <= ordinal <= 'Z':
-            return [OrdinalKind.ALPHA_UPPER]
-        return []
-
-    if all(c in _LOWER_ROMAN for c in ordinal):
-        return [OrdinalKind.ROMAN_LOWER]
-
-    if all (c in _UPPER_ROMAN for c in ordinal):
-        return [OrdinalKind.ROMAN_UPPER]
-
-    if all('a' <= c <= 'z' for c in ordinal):
-        return [OrdinalKind.ALPHA_LOWER]
-
-    if all('A' <= c <= 'Z' for c in ordinal):
-        return [OrdinalKind.ALPHA_UPPER]
-
-    return []
-
 
 def intersect_list_styles(
     current: List[ListStyle],

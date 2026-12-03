@@ -5,7 +5,6 @@ from djot.common.list_style import (
     BulletKind,
     CheckboxKind,
     OrdinalKind,
-    classify_ordinal,
     OrderedListDelimiter,
     OrderedListStyle,
     ListStyle,
@@ -14,7 +13,8 @@ from djot.common.list_style import (
 from djot.lex import (
     Cursor,
     ListMarkerToken,
-    parse_list
+    parse_list,
+    classify_ordinal,
 )
 from djot.common import Range
 

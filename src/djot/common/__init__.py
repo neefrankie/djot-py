@@ -22,5 +22,4 @@ from .list_style import (
     ListKind,
     ListStyle,
     intersect_list_styles,
-    classify_ordinal,
 )
