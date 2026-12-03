@@ -2,7 +2,10 @@ import copy
 from dataclasses import dataclass
 from typing import List
 
-from ..lex.cursor import Cursor
+from djot.lex import (
+    Cursor,
+    parse_reference_definition,
+)
 from ..event import (
     BlockContainer,
     Event,
@@ -43,7 +46,7 @@ class ReferenceDefinitionRule(BlockRule):
 
     def try_open(self, cursor: Cursor) -> OpenResult:
         pos = cursor.pos
-        token = cursor.find_ref_def(pos, cursor.line_end)
+        token = parse_reference_definition(cursor, pos, cursor.line_end)
         if token is None:
             return OpenResult.not_matched()
         
@@ -70,23 +73,9 @@ class ReferenceDefinitionRule(BlockRule):
             ),
             Event.leaf( # [foo]
                 kind=InlineLeaf.REFERENCE_KEY,
-                # span=cursor.new_span(
-                #     start=m.start,
-                #     end=m.start + len(label) + 1
-                # )
                 span=copy.copy(token.label_span)
             )
         ]
-
-        # if len(value) > 0:
-        #     val_start = cursor.line_end - len(value)
-        #     val_end = cursor.line_end - 1
-        #     events.append(
-        #         Event.leaf(
-        #             kind=InlineLeaf.REFERENCE_VALUE,
-        #             span=cursor.new_span(val_start, val_end)
-        #         )
-        #     )
 
         if token.value_span:
             events.append(

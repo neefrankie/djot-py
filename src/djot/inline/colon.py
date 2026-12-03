@@ -1,9 +1,13 @@
+import copy
 from typing import Optional
 
-from ..common import (
+from djot.common import (
     Range,
 )
-from ..event import (
+from djot.lex import (
+    parse_symbol,
+)
+from djot.event import (
     Event,
     InlineLeaf,
 )
@@ -20,19 +24,17 @@ class ColonMatcher(Matcher):
         by a filter.
 
         My reaction is :+1: :smiley:.
-
-        Implicit precedence: symbol > plain text
         """
         
-        m = state.cursor.find_symbol(pos, endpos)
-        if m:
+        sym_span = parse_symbol(state.cursor, pos, endpos)
+        if sym_span:
             state.events.append(
                 Event.leaf(
-                    Range(m.start, m.end),
+                    copy.copy(sym_span), # :sym:
                     InlineLeaf.SYMBOL
                 )
             ) 
-            return m.end+1 # after closing :
+            return sym_span.end + 1 # after closing :
         
         state.events.append(
             Event.leaf(

@@ -1,8 +1,11 @@
 from dataclasses import dataclass
 from typing import List
 
-from ..lex.cursor import Cursor
-from ..event import (
+from djot.lex import (
+    Cursor,
+    is_thematic_break,
+)
+from djot.event import (
     BlockLeaf,
     Event,
 )
@@ -37,7 +40,7 @@ class ThematicBreakRule(BlockRule):
         When they woke up, ...
         """
         
-        if not cursor.is_thematic_break(cursor.line_start, cursor.line_end):
+        if not is_thematic_break(cursor, cursor.current_line):
             return OpenResult.not_matched()
 
         event = Event.leaf(

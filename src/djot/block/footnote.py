@@ -2,13 +2,16 @@ import copy
 from dataclasses import dataclass
 from typing import List
 
-from ..lex.cursor import Cursor
-from ..event import (
+from djot.lex import (
+    Cursor,
+    parse_footnote_definition,
+)
+from djot.event import (
     BlockContainer,
     Event,
     InlineLeaf,
 )
-from ..common import Range
+from djot.common import Range
 
 from .container import ContainerCap
 from .frame import (
@@ -49,14 +52,16 @@ class FootnoteRule(BlockRule):
     def try_open(self, cursor: Cursor) -> OpenResult:
 
         start = cursor.pos
-        token = cursor.find_footnote_def(start, cursor.line_end)
+        token = parse_footnote_definition(cursor, start, cursor.line_end)
         if token is None:
             return OpenResult.not_matched()
+
+        label = cursor.span_text(token.label_span)
 
         container = BlockFrame(
             rule=self,
             footnote=FootnoteData(
-                label=token.label,
+                label=label,
                 indent=cursor.indent,
             ),
             start_pos=start,

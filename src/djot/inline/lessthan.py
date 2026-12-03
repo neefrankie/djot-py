@@ -1,13 +1,16 @@
 import re
 from typing import Optional
 
-from ..common import (
+from djot.common import (
     Range,
 )
-from ..event import (
+from djot.event import (
     Event,
     InlineContainer,
     InlineLeaf,
+)
+from djot.lex import (
+    parse_autolink,
 )
 from .matcher import Matcher
 from .state import InlineState
@@ -36,50 +39,53 @@ class LessthanMatcher(Matcher):
     """
 
     def __call__(self, state: InlineState, pos: int, endpos: int) -> Optional[int]:
-        token = state.cursor.find_autolink(pos, endpos)
-        if token is None:
+        span = parse_autolink(state.cursor, pos, endpos)
+        
+        if span is None:
             return None
 
-        if is_email(token.url):
+        url = state.cursor.slice_text(span.start+1, span.end)
+
+        if is_email(url):
             state.push_event(
                 Event.enter(
-                    Range(token.start, token.start),
+                    Range(span.start, span.start),
                     InlineContainer.EMAIL
                 )
             ) # <
             state.push_event(
                 Event.leaf(
-                    Range(token.start+1, token.end-1),
+                    Range(span.start+1, span.end-1),
                     InlineLeaf.STR
                 )
             ) # email
             state.push_event(
                 Event.exit(
-                    Range(token.end, token.end), 
+                    Range(span.end, span.end), 
                     InlineContainer.EMAIL
                 )
             ) # >
-            return token.end+1 # after  >
+            return span.end+1 # after  >
         
-        if is_url(token.url):
+        if is_url(url):
             state.push_event(
                 Event.enter(
-                    Range(token.start, token.start),
+                    Range(span.start, span.start),
                     InlineContainer.URL
                 )
             ) # <
             state.push_event(
                 Event.leaf(
-                    Range(token.start+1, token.end-1),
+                    Range(span.start+1, span.end-1),
                     InlineLeaf.STR
                 )
             ) # url
             state.push_event(
                 Event.exit(
-                    Range(token.end, token.end),
+                    Range(span.end, span.end),
                     InlineContainer.URL
                 )
             ) # >
-            return token.end+1 # after >
+            return span.end+1 # after >
         
         return None

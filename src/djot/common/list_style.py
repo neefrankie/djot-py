@@ -16,6 +16,9 @@ class BulletKind(StrEnum):
     def __repr__(self) -> str:
         return f'BulletKind({self.name})'
 
+class UnorderedListStyle(NamedTuple):
+    bullet: BulletKind
+
 class CheckboxKind(StrEnum):
     EMPTY = ' '
     LOWER_X = 'x'
@@ -70,7 +73,7 @@ class OrderedListStyle(NamedTuple):
 class ListKind(Enum):
     UNORDERED = auto()
     TASK = auto()
-    DEFINITION = auto()
+    DEFINITION = auto() # data definition item has no data attached.
     ORDERED = auto()
 
 

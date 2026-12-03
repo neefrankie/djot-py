@@ -1,8 +1,9 @@
 from typing import Dict, Iterator, List, NamedTuple, Optional
 
-from djot.lex.cursor import (
+from djot.lex import (
     Cursor,
     LineContext,
+    parse_raw_attribute,
 )
 from djot.event import (
     Event,
@@ -393,7 +394,7 @@ class InlineParser:
             return endchar + 1
 
         # Check for raw attribute
-        m2 = self.state.cursor.find_raw_attribute(endchar+1, endpos)
+        m2 = parse_raw_attribute(self.state.cursor, endchar+1, endpos)
         # `<sometag>foos</sometag>`{=html}
         if m2 and self.state.verbatim_type == VerbatimKind.VERBATIM: # raw
             self.state.events.append(

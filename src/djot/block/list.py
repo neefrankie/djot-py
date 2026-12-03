@@ -3,7 +3,10 @@ from typing import List
 from dataclasses import dataclass
 from typing import List
 
-from djot.lex.cursor import Cursor
+from djot.lex import (
+    Cursor,
+    parse_list
+)
 from djot.event import (
     BlockContainer,
     Event,
@@ -38,7 +41,7 @@ class ListRule(BlockRule):
 
     def try_open(self, cursor: Cursor) -> OpenResult:
 
-        token = cursor.parse_list(cursor.pos, cursor.line_end)
+        token = parse_list(cursor, cursor.pos, cursor.line_end)
         if token is None:
             return OpenResult.not_matched()
         
@@ -57,7 +60,7 @@ class ListRule(BlockRule):
 
         event = Event.enter(
             kind=BlockContainer.LIST,
-            span=copy.copy(token.item_span)
+            span=copy.copy(token.marker_span)
         ).with_list_styles(token.styles.copy())
 
         # NOTE: cursor is not moved.
@@ -102,7 +105,7 @@ class ListRule(BlockRule):
                 frame_action=FrameAction.PRESERVE,
             )
 
-        token = ctx.cursor.parse_list(ctx.cursor.pos, ctx.cursor.line_end)
+        token = parse_list(ctx.cursor, ctx.cursor.pos, ctx.cursor.line_end)
         if token is None:
             return ContinueResult(
                 frame_action=FrameAction.IMPLICIT_CLOSE,
@@ -165,7 +168,7 @@ class ListItemRule(BlockRule):
         A list item consists of a list marker, followed by a space (or a newline)
         followed by one or more lines, indented relative to the list marker.
         """
-        token = cursor.parse_list(cursor.pos, cursor.line_end)
+        token = parse_list(cursor, cursor.pos, cursor.line_end)
         if token is None:
             return OpenResult.not_matched()
 
@@ -183,7 +186,7 @@ class ListItemRule(BlockRule):
             Event.enter(
                 kind=BlockContainer.LIST_ITEM,
                 # '-', '(1)', '1)', '1.'
-                span=copy.copy(token.item_span)
+                span=copy.copy(token.marker_span)
             ).with_list_styles(token.styles.copy())
         ]
 
@@ -194,10 +197,10 @@ class ListItemRule(BlockRule):
                 Event.leaf(
                     kind=InlineLeaf.CHECKBOX,
                     span=copy.copy(token.checkbox_span),
-                ).with_checkbox(token.checker==' ')
+                ).with_checkbox(token.checked)
             )
 
-        cursor.advance_pos(token.end)
+        cursor.advance_pos(token.end_pos)
 
         return OpenResult(
             status=OpenStatus.MATCHED,

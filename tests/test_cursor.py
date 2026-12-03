@@ -12,10 +12,11 @@ from djot.lex import (
     parse_opening_code,
     parse_closing_code,
     CodeStartToken,
-)
-from djot.lex.token import (
+    parse_symbol,
+    parse_footnote_definition,
+    FnDefToken,
+    parse_reference_definition,
     RefDefToken,
-    FootnoteDefToken,
 )
 class TestCursor(unittest.TestCase):
     def test_next_line(self):
@@ -254,7 +255,7 @@ class TestCursor(unittest.TestCase):
         for text, endpos, expected in cases:
             with self.subTest(text):
                 cursor = Cursor(text)
-                actual = cursor.find_ref_def(0, endpos)
+                actual = parse_reference_definition(cursor, 0, endpos)
                 self.assertEqual(actual, expected)
 
     def test_fn_def(self):
@@ -263,14 +264,13 @@ class TestCursor(unittest.TestCase):
 
         cursor = Cursor(text)
 
-        actual = cursor.find_footnote_def(0, 8)
+        actual = parse_footnote_definition(cursor, 0, 8)
 
-        self.assertEqual(actual, FootnoteDefToken(
+        self.assertEqual(actual, FnDefToken(
             label_span=Range(
                 start=2,
                 end=5
             ),
-            label="note",
             end_pos=8,
         ))
 
@@ -280,7 +280,7 @@ class TestCursor(unittest.TestCase):
 
         cursor = Cursor(text)
 
-        actual = cursor.find_symbol(0, len(text))
+        actual = parse_symbol(cursor, 0, len(text))
 
         self.assertEqual(actual, Range(
             start=0,

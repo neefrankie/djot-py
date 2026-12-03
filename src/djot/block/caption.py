@@ -1,12 +1,15 @@
 from dataclasses import dataclass
 from typing import List
 
-from ..lex.cursor import Cursor
-from ..event import (
+from djot.lex import (
+    Cursor,
+    parse_caption_token,
+)
+from djot.event import (
     BlockContainer,
     Event,
 )
-from ..common import Range
+from djot.common import Range
 
 from .container import ContainerCap
 from .frame import (
@@ -34,23 +37,24 @@ class CaptionRule(BlockRule):
 
     def try_open(self, cursor: Cursor) -> OpenResult:
         start_pos = cursor.pos
-
-        next_pos = cursor.find_caption_start(start_pos)
-        if not next_pos:
+        token_len = parse_caption_token(cursor, start_pos)
+        if not token_len:
             return OpenResult.not_matched()
+        
+        first_char_pos = start_pos + token_len
 
         container = BlockFrame(
             rule=self,
-            start_pos=cursor.pos,
-            closing_boundary=Range(cursor.pos, cursor.line_end)
+            start_pos=start_pos,
+            closing_boundary=Range(cursor.line_end, cursor.line_end)
         )
         
         event = Event.enter(
             kind=BlockContainer.CAPTION,
-            span=cursor.new_span(next_pos, next_pos), # ^ is ignored. Start from first non-space char.
+            span=cursor.new_span(first_char_pos, first_char_pos), # ^ is ignored. Start from first non-space char.
         ) 
 
-        cursor.advance_pos(next_pos)
+        cursor.advance_pos(first_char_pos)
         return OpenResult(
             status=OpenStatus.MATCHED,
             frame=container,
@@ -90,7 +94,7 @@ class CaptionRule(BlockRule):
             Event.exit(
                 kind=BlockContainer.CAPTION,
                 span=ctx.cursor.new_span(
-                    start=frame.closing_boundary.start,
+                    start=frame.closing_boundary.end,
                     end=frame.closing_boundary.end,
                 )
             )
