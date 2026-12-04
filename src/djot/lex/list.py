@@ -3,8 +3,15 @@ from typing import List
 
 from djot.common import (
     Range,
-    ListStyle,
+    BulletKind,
+    CheckboxKind,
     OrdinalKind,
+    OrderedListDelimiter,
+    BaseListStyle,
+    UnorderedListStyle,
+    TaskListStyle,
+    DefinitionListStyle,
+    OrderedListStyle,
 )
 
 from .cursor import Cursor
@@ -12,7 +19,7 @@ from .cursor import Cursor
 @dataclass(slots=True, frozen=True)
 class ListMarkerToken:
     marker_span: Range # '-', '(1)', '1)', '1.'
-    styles: List[ListStyle]
+    style: BaseListStyle
     checkbox_span: Range | None = None # [ ], [x], [X]
     checked: bool = False
 
@@ -31,45 +38,45 @@ _LOWER_ROMAN = "ivxlcdm"
 _UPPER_ROMAN = "IVXLCDM"
 
 def parse_list(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken | None:
-        # _PATT_LIST_MARKER = re.compile(
-        #     r'(:?[-*+:]'
-        #     r'|\([0-9]+\)' # (1)
-        #     r'|[0-9]+[.)]' #  1. or 1)
-        #     r'|[ivxlcdmIVXLCDM]+[.)]' # i. or i)
-        #     r'|\([ivxlcdmIVXLCDM]+\)' # (i)
-        #     r'|[a-zA-Z][.)]' # a. or a) or A. or A)
-        #     r'|\([a-zA-Z]\)' # (a) or (A)
-        #     r')'
-        #     r'[ \t\r\n]'
-        # )
-        # - [ ]
-        # r'[*+-] \[[Xx ]\][ \t\r\n]' # - [ ] or - [X]
+    # _PATT_LIST_MARKER = re.compile(
+    #     r'(:?[-*+:]'
+    #     r'|\([0-9]+\)' # (1)
+    #     r'|[0-9]+[.)]' #  1. or 1)
+    #     r'|[ivxlcdmIVXLCDM]+[.)]' # i. or i)
+    #     r'|\([ivxlcdmIVXLCDM]+\)' # (i)
+    #     r'|[a-zA-Z][.)]' # a. or a) or A. or A)
+    #     r'|\([a-zA-Z]\)' # (a) or (A)
+    #     r')'
+    #     r'[ \t\r\n]'
+    # )
+    # - [ ]
+    # r'[*+-] \[[Xx ]\][ \t\r\n]' # - [ ] or - [X]
 
-        # - item
-        # * item
-        # + item
-        first_char = cursor.char_at(pos)
-        if first_char is None:
-            return None
-        
-        if first_char in _BULLET_MARKER:
-            return _try_parse_bullet(cursor, pos, limit)
-
-        # : term
-        if first_char == ':':
-            return _try_parse_term_def(cursor, pos, limit)
-
-        # 1. item
-        # 1) item
-        # (1) item
-        # Starting char could be:
-        # - (
-        # - 0-9
-        # - a-zA-Z
-        if is_ordered_start(first_char):
-            return _try_parse_ordered(cursor, pos, limit)
-
+    # - item
+    # * item
+    # + item
+    first_char = cursor.char_at(pos)
+    if first_char is None:
         return None
+    
+    if first_char in _BULLET_MARKER:
+        return try_parse_bullet(cursor, pos, limit)
+
+    # : term
+    if first_char == ':':
+        return try_parse_term_def(cursor, pos, limit)
+
+    # 1. item
+    # 1) item
+    # (1) item
+    # Starting char could be:
+    # - (
+    # - 0-9
+    # - a-zA-Z
+    if is_ordered_start(first_char):
+        return try_parse_ordered(cursor, pos, limit)
+
+    return None
 
 def is_ordered_start(ch: str) -> bool:
     return (
@@ -79,7 +86,7 @@ def is_ordered_start(ch: str) -> bool:
         or 'A' <= ch <= 'Z'
     )
 
-def _try_parse_bullet(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken | None:
+def try_parse_bullet(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken | None:
     start = pos
     first_char = cursor.char_at(pos)
     assert first_char is not None
@@ -92,9 +99,7 @@ def _try_parse_bullet(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken |
     pos += 1
     if pos <= limit and not cursor.is_left_bracket(pos):
         return ListMarkerToken(
-            styles=[
-                ListStyle.new_bullet(first_char)
-            ],
+            style=UnorderedListStyle(bullet=BulletKind(first_char)),
             marker_span=Range(start, start),
         )
 
@@ -114,33 +119,29 @@ def _try_parse_bullet(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken |
         right_bracket_pos = pos - 1
         
         return ListMarkerToken(
-            styles=[
-                ListStyle.new_task(
-                    marker=first_char,
-                    checker=checker_char,
-                )
-            ],
             marker_span=Range(start, right_bracket_pos),
+            style=TaskListStyle(
+                bullet=BulletKind(first_char),
+                checkbox=CheckboxKind(checker_char),
+            ),
             checkbox_span=Range(left_bracket_pos, right_bracket_pos),
             checked=checkbox_str[1] != ' '
         )
 
     return None
 
-def _try_parse_term_def(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken | None:
+def try_parse_term_def(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken | None:
     start = pos
     pos += 1
     if pos <= limit and not cursor.is_ws(pos):
         return None
     
     return ListMarkerToken(
-        styles=[
-            ListStyle.new_defition()
-        ],
+        style=DefinitionListStyle(),
         marker_span=Range(start, start),
     )
 
-def _try_parse_ordered(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken | None:
+def try_parse_ordered(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken | None:
 
     enclose = False
 
@@ -152,10 +153,10 @@ def _try_parse_ordered(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken 
     if first_char == '(':
         # (1)
         pos += 1
-        content_start = pos
+        num_start = pos
         enclose = True
     else:
-        content_start = pos
+        num_start = pos
 
 
     num_len = cursor.read_ordered_number(pos, limit)
@@ -173,29 +174,26 @@ def _try_parse_ordered(cursor: Cursor, pos: int, limit: int) -> ListMarkerToken 
     else:
         delim = cursor.src[pos] # ) or .
 
-    content_end = pos
+    num_end = pos # at ) or .
 
-    pos += 1
+    pos += 1 # space after ) or .
     if not cursor.is_ws(pos):
         return None
 
-    content = cursor.src[content_start:content_end]
-    if not content:
+    num = cursor.slice_text(num_start, num_end)
+    if not num:
         return None
 
-    ordered_styles = classify_ordinal(content)
+    ordered_styles = classify_ordinal(num)
     if not ordered_styles:
         return None
 
     return ListMarkerToken(
-        styles=[
-            ListStyle.new_ordered(
-                ordinal=k,
-                delimiter=delim,
-            )
-            for k in ordered_styles
-        ],
-        marker_span=Range(start_pos, content_end),
+        style=OrderedListStyle(
+            ordinals=ordered_styles,
+            delimiter=OrderedListDelimiter(delim),
+        ),
+        marker_span=Range(start_pos, num_end),
     )
 
 def classify_ordinal(ordinal: str) -> List[OrdinalKind]:
