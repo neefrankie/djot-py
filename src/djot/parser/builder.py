@@ -1,13 +1,9 @@
-from typing import Dict, Iterator
+from typing import Dict, Iterator, List
 
 from djot.event import (
     Event,
     EventKind,
     BlockContainer,
-    InlineContainer,
-    VerbatimKind,
-    InlineLeaf,
-    BlockLeaf,
     AttrKind,
 )
 from djot.ast import (
@@ -30,7 +26,10 @@ from .handle_attr import (
     AttrLeafHandler,
 )
 from .handle_blockquote import BlockquoteHandler
-from .handle_div import DivHandler
+from .handle_div import (
+    DivHandler,
+    DivNameHandler,
+)
 from .handle_footnote import (
     FootnoteHandler,
     NoteLabelHandler,
@@ -72,6 +71,43 @@ from .handle_verb import (
     CodeLangHandler,
 )
 
+handlers: List[Handler] = [
+    FootnoteRefHandler(),
+    InlineAttrHandler(),
+    BlockAttrHandler(),
+    LinkTextHandler(),
+    ImageTextHandler(),
+    DestHandler(),
+    ReferenceHandler(),
+    RefDefHandler(),
+    ReferenceKeyHandler(),
+    ReferenceValueHandler(),
+    VerbatimHandler(),
+    RawFormatHandler(),
+    DisplayMathHandler(),
+    InlineMathHandler(),
+    AutoUrlHandler(),
+    AutoEmailHandler(),
+    ParaHandler(),
+    HeadingHandler(),
+    ListHandler(),
+    ListItemHandler(),
+    CheckboxHandler(),
+    BlockquoteHandler(),
+    TableHandler(),
+    TableRowHandler(),
+    TableSeparatorHandler(),
+    TableCellHandler(),
+    CaptionHandler(),
+    FootnoteHandler(),
+    NoteLabelHandler(),
+    CodeBlockHandler(),
+    CodeLangHandler(),
+    DivHandler(),
+    DivNameHandler(),
+    ThematicBreakHandler(),
+    BlanklineHandler(),
+]
 
 class ASTBuilder:
     def __init__(self, src: str, events: Iterator[Event], source_location: bool = False):
@@ -87,40 +123,8 @@ class ASTBuilder:
         self.handle_attr = AttrLeafHandler()
 
         self.handlers: Dict[EventKind, Handler] = {
-            InlineLeaf.FOOTNOTE_REF:    FootnoteRefHandler(),
-            InlineContainer.ATTR:       InlineAttrHandler(),
-            BlockContainer.ATTRIBUTES:  BlockAttrHandler(),
-            InlineContainer.LINK_TEXT:  LinkTextHandler(),
-            InlineContainer.IMAGE_TEXT: ImageTextHandler(),
-            InlineContainer.DESTINATION: DestHandler(),
-            InlineContainer.REFERENCE:  ReferenceHandler(),
-            BlockContainer.REFERENCE_DEFINITION: RefDefHandler(),
-            InlineLeaf.REFERENCE_KEY:   ReferenceKeyHandler(),
-            InlineLeaf.REFERENCE_VALUE: ReferenceValueHandler(),
-            VerbatimKind.VERBATIM:      VerbatimHandler(),
-            InlineLeaf.RAW_FORMAT:      RawFormatHandler(),
-            VerbatimKind.DISPLAY_MATH:  DisplayMathHandler(),
-            VerbatimKind.INLINE_MATH:   InlineMathHandler(),
-            InlineContainer.URL:        AutoUrlHandler(),
-            InlineContainer.EMAIL:      AutoEmailHandler(),
-            BlockContainer.PARA:        ParaHandler(),
-            BlockContainer.HEADING:     HeadingHandler(),
-            BlockContainer.LIST:        ListHandler(),
-            BlockContainer.LIST_ITEM:   ListItemHandler(),
-            InlineLeaf.CHECKBOX:        CheckboxHandler(),
-            BlockContainer.BLOCK_QUOTE: BlockquoteHandler(),
-            BlockContainer.TABLE:       TableHandler(),
-            BlockContainer.TABLE_ROW:   TableRowHandler(),
-            InlineLeaf.TABLE_SEPARATOR: TableSeparatorHandler(),
-            InlineContainer.TABLE_CELL: TableCellHandler(),
-            BlockContainer.CAPTION:     CaptionHandler(),
-            BlockContainer.FOOTNOTE:    FootnoteHandler(),
-            InlineLeaf.NOTE_LABEL:      NoteLabelHandler(),
-            BlockContainer.CODE_BLOCK:  CodeBlockHandler(),
-            InlineLeaf.CODE_LANGUAGE:   CodeLangHandler(),
-            BlockContainer.DIV:         DivHandler(),
-            BlockLeaf.THEMATIC_BREAK:   ThematicBreakHandler(),
-            BlockLeaf.BLANKLINE:        BlanklineHandler(),
+            handler.event_kind: handler
+            for handler in handlers
         }
 
     def register_handler(self, handler: Handler):
