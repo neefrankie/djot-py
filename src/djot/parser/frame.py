@@ -20,11 +20,11 @@ from djot.ast import (
     CheckboxStatus,
     Row,
     Cell,
+    iter_string_content
 )
 from djot.logger import logger
 
 from .attr import AttrBuilder
-from .string import iter_string_content
 
 N = TypeVar("N", bound=AstNode)
 

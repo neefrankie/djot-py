@@ -79,6 +79,11 @@ from .inline import (
     DoubleQuoted,
     SingleQuoted,
 )
+from .walk import (
+    walk,
+    iter_string_content,
+    get_string_content,
+)
 
 
 C = TypeVar('C')
