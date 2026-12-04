@@ -144,7 +144,7 @@ class FencedDivRule(BlockRule):
         
         ctx.cursor.advance_pos(ctx.cursor.line_end) # \n
         return ContinueResult(
-            frame_action=FrameAction.IMPLICIT_CLOSE,
+            frame_action=FrameAction.EXPLICIT_CLOSE,
             line_action=LineAction.CONSUMED,
             # TODO: can we emit events here?
         )
@@ -155,20 +155,23 @@ class FencedDivRule(BlockRule):
         frame: BlockFrame, 
         ctx: ParsingContext,
     ) -> List[Event]:
-        sp = ctx.cursor.pos
-        ep = ctx.cursor.pos
-
         if frame.closing_boundary:
-            sp = frame.closing_boundary.start
-            ep = frame.closing_boundary.end
+            return [
+                Event.exit(
+                    kind=BlockContainer.DIV,
+                    span=ctx.cursor.new_span(
+                        frame.closing_boundary.start,
+                        frame.closing_boundary.end
+                    )
+                )
+            ]
 
-        event = Event.exit(
-            kind=BlockContainer.DIV,
-            span=ctx.cursor.new_span(sp, ep)
-        )
+        logger.debug(f'Unclosed div at {ctx.cursor.pos}')
 
-        if sp == ep:
-            logger.debug(f'Unclosed div at {ctx.cursor.pos}')
-
-        return [event]
+        return [
+            Event.exit(
+                kind=BlockContainer.DIV,
+                span=ctx.cursor.new_span(ctx.cursor.pos, ctx.cursor.pos)
+            )
+        ]
 
