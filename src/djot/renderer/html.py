@@ -65,9 +65,9 @@ from djot.ast import (
     Delete,
     DoubleQuoted,
     SingleQuoted,
+    get_string_content
 )
 
-from djot.parser import get_string_content
     
 
 @dataclass(slots=True)
@@ -243,6 +243,10 @@ class HTMLRenderer:
             self.tight = old_tight
 
         return result
+
+    def render(self, doc: Doc) -> str:
+        self.references = doc.references
+        return self.render_node(doc)
 
     def render_node(self, node: AstNode) -> str:
         match node:
@@ -628,7 +632,9 @@ class HTMLRenderer:
         return self.in_tags('sub', node, 0)
         
 
-
+def render_html(ast: Doc) -> str:
+    renderer = HTMLRenderer()
+    return renderer.render(ast)
     
 
                 

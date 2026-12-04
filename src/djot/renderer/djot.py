@@ -60,8 +60,8 @@ from djot.ast import (
     Delete,
     DoubleQuoted,
     SingleQuoted,
+    get_string_content
 )
-from djot.parser import get_string_content
 
 def is_whitespace(node: InlineNode) -> bool:
     return isinstance(node, (SoftBreak, HardBreak))
