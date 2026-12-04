@@ -12,14 +12,18 @@ from .string import (
     is_name_char,
     unescape_djot,
 )
+from .list_number import (
+    parse_ordered_number,
+    format_number,
+)
 from .list_style import (
-    OrdinalKind,
-    OrderedListDelimiter,
-    OrderedListStyle,
     BulletKind,
     CheckboxKind,
+    OrdinalKind,
+    OrderedListDelimiter,
+    BaseListStyle,
+    UnorderedListStyle,
     TaskListStyle,
-    ListKind,
-    ListStyle,
-    intersect_list_styles,
+    DefinitionListStyle,
+    OrderedListStyle,
 )
