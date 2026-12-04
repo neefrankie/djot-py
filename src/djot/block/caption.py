@@ -69,7 +69,7 @@ class CaptionRule(BlockRule):
         # Check if the line is indented.
         if ctx.cursor.is_whitespace(ctx.cursor.pos):
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         frame.update_closing_boundary(

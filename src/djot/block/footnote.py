@@ -95,7 +95,7 @@ class FootnoteRule(BlockRule):
     ) -> ContinueResult:
         if frame.footnote is None:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         # Indentation performed before checking continuation.
@@ -109,7 +109,7 @@ class FootnoteRule(BlockRule):
             )
 
         return ContinueResult(
-            frame_action=FrameAction.IMPLICIT_CLOSE,
+            frame_action=FrameAction.PASSIVE_CLOSE,
         )
 
     def on_close(

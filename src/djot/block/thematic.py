@@ -65,7 +65,7 @@ class ThematicBreakRule(BlockRule):
         ctx: ParsingContext
     ) -> ContinueResult:
         return ContinueResult(
-            frame_action=FrameAction.IMPLICIT_CLOSE,
+            frame_action=FrameAction.PASSIVE_CLOSE,
         )
 
     def on_close(

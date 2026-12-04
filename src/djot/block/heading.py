@@ -99,12 +99,12 @@ class HeadingRule(BlockRule):
         level = ctx.cursor.count_char('#', start)
         if level == 0:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
         
         if frame.heading_level is None:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         # TODO: this seems unreasonable since the specification says 
@@ -113,12 +113,12 @@ class HeadingRule(BlockRule):
         # In my opinion, the multi-line heading should not be allowed in the first place.
         if frame.heading_level != level: 
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         if not ctx.cursor.is_whitespace(ctx.cursor.pos + level):
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         frame.update_closing_boundary(ctx.cursor.line_end, ctx.cursor.line_end)

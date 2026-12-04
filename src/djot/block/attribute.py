@@ -149,13 +149,13 @@ class AttributeRule(BlockRule):
         """
         if frame.block_attr is None:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         # Only CONTINUE state cound be carried over to this stage.
         if frame.block_attr.status != AttrStatus.CONTINUE:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         if frame.attribute_parser is None or ctx.cursor.indent <= frame.block_attr.indent:

@@ -116,7 +116,7 @@ class CodeBlockRule(BlockRule):
     ) -> ContinueResult:
         if frame.code_fence is None:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         # Similar to fenced div, if we didn't find ending markup,

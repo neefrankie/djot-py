@@ -101,12 +101,12 @@ class ReferenceDefinitionRule(BlockRule):
     ) -> ContinueResult:
         if frame.ref_def is None:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         if frame.ref_def.indent >= ctx.cursor.indent: # previous line was indented more than this line
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         
@@ -114,13 +114,13 @@ class ReferenceDefinitionRule(BlockRule):
         # and content should be ended with a newline.
         if ctx.cursor.is_eol_reached:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         start = ctx.cursor.pos # first non space char
         if ctx.cursor.has_space(start, ctx.cursor.line_end):
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
         
         event = Event.leaf(

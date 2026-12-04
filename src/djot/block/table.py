@@ -375,7 +375,7 @@ class TableRule(BlockRule):
         m = ctx.cursor.find_table_row()
         if not m:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         rawrow = m.captures[0] # | fruit  | price |
@@ -386,7 +386,7 @@ class TableRule(BlockRule):
 
         if parsed_row is None:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         frame.update_closing_boundary(ctx.cursor.line_end, ctx.cursor.line_end)

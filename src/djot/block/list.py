@@ -75,7 +75,7 @@ class ListRule(BlockRule):
 
         if frame.list_data is None:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         # As long as next line is indented more than previous line,
@@ -105,7 +105,7 @@ class ListRule(BlockRule):
         token = parse_list(ctx.cursor, ctx.cursor.pos, ctx.cursor.line_end)
         if token is None:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         # If new styles does not include previous style, drop it.
@@ -116,7 +116,7 @@ class ListRule(BlockRule):
 
         if not ok:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
         
         frame.update_closing_boundary(
@@ -206,7 +206,7 @@ class ListItemRule(BlockRule):
     ) -> ContinueResult:
         if frame.list_data is None:
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
 
         # A line indented should be taken as a continuation of previous list item.
@@ -223,7 +223,7 @@ class ListItemRule(BlockRule):
             )
 
         return ContinueResult(
-            frame_action=FrameAction.IMPLICIT_CLOSE,
+            frame_action=FrameAction.PASSIVE_CLOSE,
         )
 
     def on_close(

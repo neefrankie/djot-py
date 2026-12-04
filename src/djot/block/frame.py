@@ -151,7 +151,7 @@ class FrameAction(Enum):
     Like PRESERVER, DROP_LATER, DROP_NOW?
     """
     PRESERVE = auto() # Go deeper in tree.
-    IMPLICIT_CLOSE = auto() # stop going deeper but close is delayed.
+    PASSIVE_CLOSE = auto() # stop going deeper but close is delayed.
     EXPLICIT_CLOSE = auto() # close the frame immediately.
     FALLBACK = auto()
 
@@ -183,7 +183,7 @@ class ContinueResult:
 
     @classmethod
     def stop(cls) -> 'ContinueResult':
-        return cls(frame_action=FrameAction.IMPLICIT_CLOSE)
+        return cls(frame_action=FrameAction.PASSIVE_CLOSE)
 
 # In djot.js it is called BlockSpec.
 @dataclass

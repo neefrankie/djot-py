@@ -53,7 +53,7 @@ class ParaRule(BlockRule):
         # Lazy content checking is determined in main loop, resulting to inconsistency.
         if ctx.cursor.is_whitespace(ctx.cursor.pos):
             return ContinueResult(
-                frame_action=FrameAction.IMPLICIT_CLOSE,
+                frame_action=FrameAction.PASSIVE_CLOSE,
             )
         
         frame.update_closing_boundary(

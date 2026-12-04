@@ -172,7 +172,7 @@ class EventParser:
             events.extend(cont_res.events)
 
             match cont_res.frame_action:
-                case FrameAction.IMPLICIT_CLOSE:
+                case FrameAction.PASSIVE_CLOSE:
                     logger.debug(f'{frame} at {idx} stops continuation')
                     break
 
