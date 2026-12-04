@@ -8,13 +8,14 @@ from djot.inline import InlineParser
 from djot.event import (
     Event,
 )
-from djot.common import Range
+from djot.common import (
+    Range,
+    BaseListStyle,
+)
 from djot.attributes import (
     AttrStatus,
     AttributeParser,
 )
-
-from djot.common.list_style import ListStyle
 
 from .container import ContainerCap
 
@@ -31,7 +32,7 @@ class RefDefData:
 
 @dataclass(slots=True)
 class ListData:
-    styles: List[ListStyle]
+    style: BaseListStyle
     indent: int
 
 @dataclass(slots=True)

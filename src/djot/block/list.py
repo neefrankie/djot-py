@@ -14,9 +14,6 @@ from djot.event import (
 )
 from djot.logger import logger
 from djot.common import Range
-from djot.common.list_style import (
-    intersect_list_styles
-)
 
 from .container import ContainerCap
 from .frame import (
@@ -50,7 +47,7 @@ class ListRule(BlockRule):
             start_pos=cursor.pos,
             closing_boundary=Range(cursor.line_end, cursor.line_end),
             list_data=ListData(
-                styles=token.styles.copy(),
+                style=copy.copy(token.style),
                 indent=cursor.indent
             ),
         )
@@ -61,7 +58,7 @@ class ListRule(BlockRule):
         event = Event.enter(
             kind=BlockContainer.LIST,
             span=copy.copy(token.marker_span)
-        ).with_list_styles(token.styles.copy())
+        ).with_list_style(copy.copy(token.style))
 
         # NOTE: cursor is not moved.
         return OpenResult(
@@ -115,18 +112,12 @@ class ListRule(BlockRule):
         # This plays two roles:
         # 1. narrow down styles based on later items
         # 2. stop a list if styles changed.
-        incoming_styles = token.styles
-        newstyles = intersect_list_styles(
-            frame.list_data.styles,
-            incoming_styles
-        )
+        ok = frame.list_data.style.intersect(token.style)
 
-        if not newstyles:
+        if not ok:
             return ContinueResult(
                 frame_action=FrameAction.IMPLICIT_CLOSE,
             )
-
-        frame.list_data.styles = newstyles
         
         frame.update_closing_boundary(
             ctx.cursor.line_end,
@@ -177,7 +168,7 @@ class ListItemRule(BlockRule):
             start_pos=cursor.pos,
             closing_boundary=Range(cursor.line_end, cursor.line_end),
             list_data=ListData(
-                styles=token.styles.copy(),
+                style=copy.copy(token.style),
                 indent=cursor.indent
             )
         )
@@ -187,7 +178,7 @@ class ListItemRule(BlockRule):
                 kind=BlockContainer.LIST_ITEM,
                 # '-', '(1)', '1)', '1.'
                 span=copy.copy(token.marker_span)
-            ).with_list_styles(token.styles.copy())
+            ).with_list_style(copy.copy(token.style))
         ]
 
         # - [X]
