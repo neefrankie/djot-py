@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from djot.common import Alignment
 
 from .base import (
-    AstNode,
     InlineNode,
     InlineContainer,
     BlockContainer,
