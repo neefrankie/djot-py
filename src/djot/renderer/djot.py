@@ -486,6 +486,8 @@ class DjotRenderer:
 
     def render_div(self, node: Div):
         self.lit(':::') # TODO: I want to keep a 'name' field.
+        if node.name:
+            self.lit(' ' + node.name)
         self.cr()
         self.render_children(node.children)
         self.cr()
@@ -653,7 +655,7 @@ class DjotRenderer:
         if rows and rows[-1].head:
             self.render_separator(rows[-1])
 
-        if caption.children:
+        if caption and caption.children:
             self.newline()
             self.lit('^ ')
             self.needs_blankline = False

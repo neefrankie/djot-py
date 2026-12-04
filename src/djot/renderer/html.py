@@ -354,13 +354,18 @@ class HTMLRenderer:
         return self.in_tags('blockquote', node, 2)
 
     def div(self, node: Div) -> str:
-        return self.in_tags('div', node, 2)
+        if node.name:
+            extra_attrs = {'class': node.name}
+        else:
+            extra_attrs = None
+
+        return self.in_tags('div', node, 2, extra_attrs)
 
     def section(self, node: Section) -> str:
         return self.in_tags('section', node, 2)
 
     def figure(self, node: Figure) -> str:
-        return self.in_tags('figure', node, 2)
+        return self.in_tags('figure', node, 2, {'class': 'figure'})
 
     def caption(self, node: Caption) -> str:
         result = ''
