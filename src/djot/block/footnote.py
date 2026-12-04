@@ -98,6 +98,7 @@ class FootnoteRule(BlockRule):
                 frame_action=FrameAction.IMPLICIT_CLOSE,
             )
 
+        # Indentation performed before checking continuation.
         if ctx.cursor.indent > frame.footnote.indent or ctx.cursor.pos == ctx.cursor.line_end: # line start or line end
             frame.update_closing_boundary(
                 ctx.cursor.line_end,
