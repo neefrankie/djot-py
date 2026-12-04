@@ -15,47 +15,31 @@ from djot.lex.cursor import Cursor
 from djot.block import EventParser
 from djot.block.table import scan_table_pipe, parse_data_row
 from djot.common import (
-    ListStyle,
-    OrderedListStyle,
-    ListKind,
     BulletKind,
     OrdinalKind,
+    OrdinalKind,
     OrderedListDelimiter,
+    UnorderedListStyle,
+    DefinitionListStyle,
+    OrderedListStyle,
+    
 )
 
-def bullet_style(marker: str) -> ListStyle:
-    return ListStyle(
-        list_type=ListKind.UNORDERED,
-        unordered=BulletKind(marker),
+def unordered_style(marker: str) -> UnorderedListStyle:
+    return UnorderedListStyle(
+        bullet=BulletKind(marker),
     )
 
-def ordered_style(ordered_style: OrderedListStyle) -> ListStyle:
-    return ListStyle(
-        list_type=ListKind.ORDERED,
-        ordered=ordered_style,
-    )
-
-def definition_style() -> ListStyle:
-    return ListStyle(
-        list_type=ListKind.DEFINITION,
-    )
-
-def ordered_decimal_period():
-    return ListStyle(
-        list_type=ListKind.ORDERED,
-        ordered=OrderedListStyle(
-            ordinal=OrdinalKind.DECIMAL,
-            delimiter=OrderedListDelimiter.PERIOD,
-        ),
+def ordered_decimal_period() -> OrderedListStyle:
+    return OrderedListStyle(
+        ordinals=[OrdinalKind.DECIMAL],
+        delimiter=OrderedListDelimiter.PERIOD,
     )
 
 def ordered_lower_roman_two_parens():
-    return ListStyle(
-        list_type=ListKind.ORDERED,
-        ordered=OrderedListStyle(
-            ordinal=OrdinalKind.ROMAN_LOWER,
-            delimiter=OrderedListDelimiter.TWO_PARENS,
-        )
+    return OrderedListStyle(
+        ordinals=[OrdinalKind.ROMAN_LOWER],
+        delimiter=OrderedListDelimiter.TWO_PARENS,
     )
 
 class TestEventParser(unittest.TestCase):
@@ -227,48 +211,48 @@ class TestEventParser(unittest.TestCase):
         actual = list(EventParser(text).parse())
 
         expected = [
-            Event.enter(Range(0, 0), BlockContainer.LIST).with_list_styles([bullet_style('-')]),
-            Event.enter(Range(0, 0), BlockContainer.LIST_ITEM).with_list_styles([bullet_style('-')]),
+            Event.enter(Range(0, 0), BlockContainer.LIST).with_list_style(unordered_style('-')),
+            Event.enter(Range(0, 0), BlockContainer.LIST_ITEM).with_list_style(unordered_style('-')),
             Event.enter(Range(2, 2), BlockContainer.PARA),
             Event.str(2, 4),
             Event.exit(Range(5, 5), BlockContainer.PARA),
             Event.exit(Range(5, 5), BlockContainer.LIST_ITEM),
-            Event.enter(Range(6, 6), BlockContainer.LIST_ITEM).with_list_styles([
-                bullet_style('-')
-            ]),
+            Event.enter(Range(6, 6), BlockContainer.LIST_ITEM).with_list_style(
+                unordered_style('-')
+            ),
             Event.enter(Range(8, 8), BlockContainer.PARA),
             Event.str(8, 10),
             Event.exit(Range(11, 11), BlockContainer.PARA),
             Event.exit(Range(11, 11), BlockContainer.LIST_ITEM),
             # Event.exit(Range(12, 12), BlockContainer.LIST),
             Event.exit(Range(11, 11), BlockContainer.LIST), # NOTE: this is a fix of djot.js list closing position.
-            Event.enter(Range(12, 13), BlockContainer.LIST).with_list_styles([
+            Event.enter(Range(12, 13), BlockContainer.LIST).with_list_style(
                 ordered_decimal_period()
-            ]),
-            Event.enter(Range(12, 13), BlockContainer.LIST_ITEM).with_list_styles([
+            ),
+            Event.enter(Range(12, 13), BlockContainer.LIST_ITEM).with_list_style(
                 ordered_decimal_period()
-            ]),
+            ),
             Event.enter(Range(15, 15), BlockContainer.PARA),
             Event.str(15, 19),
             Event.exit(Range(20, 20), BlockContainer.PARA),
             Event.exit(Range(20, 20), BlockContainer.LIST_ITEM),
             Event.exit(Range(20, 20), BlockContainer.LIST),
-            Event.enter(Range(21, 24), BlockContainer.LIST).with_list_styles([
+            Event.enter(Range(21, 24), BlockContainer.LIST).with_list_style(
                 ordered_lower_roman_two_parens()
-            ]),
-            Event.enter(Range(21, 24), BlockContainer.LIST_ITEM).with_list_styles([
+            ),
+            Event.enter(Range(21, 24), BlockContainer.LIST_ITEM).with_list_style(
                 ordered_lower_roman_two_parens()
-            ]),
+            ),
             Event.enter(Range(26, 26), BlockContainer.PARA),
             Event.str(26, 29),
             Event.exit(Range(30, 30), BlockContainer.PARA),
             Event.blankline(31, 31),
-            Event.enter(Range(33, 33), BlockContainer.LIST).with_list_styles([
-                bullet_style('-')
-            ]),
-            Event.enter(Range(33, 33), BlockContainer.LIST_ITEM).with_list_styles([
-                bullet_style('-')
-            ]),
+            Event.enter(Range(33, 33), BlockContainer.LIST).with_list_style(
+                unordered_style('-')
+            ),
+            Event.enter(Range(33, 33), BlockContainer.LIST_ITEM).with_list_style(
+                unordered_style('-')
+            ),
             Event.enter(Range(35, 35), BlockContainer.PARA),
             Event.str(35, 37),
             Event.exit(Range(38, 38), BlockContainer.PARA),
@@ -290,12 +274,8 @@ class TestEventParser(unittest.TestCase):
         actual = list(EventParser(text).parse())
 
         expected = [
-            Event.enter(Range(0,0), BlockContainer.LIST).with_list_styles([
-                definition_style(),
-            ]),
-            Event.enter(Range(0,0), BlockContainer.LIST_ITEM).with_list_styles([
-                definition_style(),
-            ]),
+            Event.enter(Range(0,0), BlockContainer.LIST).with_list_style(DefinitionListStyle()),
+            Event.enter(Range(0,0), BlockContainer.LIST_ITEM).with_list_style(DefinitionListStyle()),
             Event.enter(Range(2,2), BlockContainer.PARA),
             Event.str(2,7),
             Event.exit(Range(8,8), BlockContainer.PARA),
@@ -316,30 +296,30 @@ class TestEventParser(unittest.TestCase):
                 "- one\n\n  - two\n\n  - three\n",
                 #012345 6 78901234 5 6789012345
                 [
-                    Event.enter(Range(0, 0), BlockContainer.LIST).with_list_styles([
-                        bullet_style('-')
-                    ]),
-                    Event.enter(Range(0, 0), BlockContainer.LIST_ITEM).with_list_styles([
-                        bullet_style('-')
-                    ]),
+                    Event.enter(Range(0, 0), BlockContainer.LIST).with_list_style(
+                        unordered_style('-')
+                    ),
+                    Event.enter(Range(0, 0), BlockContainer.LIST_ITEM).with_list_style(
+                        unordered_style('-')
+                    ),
                     Event.enter(Range(2, 2), kind=BlockContainer.PARA),
                     Event.str(2,4),
                     Event.exit(Range(5, 5), kind=BlockContainer.PARA),
                     Event.blankline(6,6),
-                    Event.enter(Range(9, 9), kind=BlockContainer.LIST).with_list_styles([
-                        bullet_style('-')
-                    ]),
-                    Event.enter(Range(9, 9), kind=BlockContainer.LIST_ITEM).with_list_styles([
-                        bullet_style('-')
-                    ]),
+                    Event.enter(Range(9, 9), kind=BlockContainer.LIST).with_list_style(
+                        unordered_style('-')
+                    ),
+                    Event.enter(Range(9, 9), kind=BlockContainer.LIST_ITEM).with_list_style(
+                        unordered_style('-')
+                    ),
                     Event.enter(Range(11, 11), kind=BlockContainer.PARA),
                     Event.str(11, 13),
                     Event.exit(Range(14, 14), kind=BlockContainer.PARA),
                     Event.blankline(15, 15),
                     Event.exit(Range(15,15), kind=BlockContainer.LIST_ITEM),
-                    Event.enter(Range(18, 18), kind=BlockContainer.LIST_ITEM).with_list_styles([
-                        bullet_style('-')
-                    ]),
+                    Event.enter(Range(18, 18), kind=BlockContainer.LIST_ITEM).with_list_style(
+                        unordered_style('-')
+                    ),
                     Event.enter(Range(20, 20), kind=BlockContainer.PARA),
                     Event.str(20, 24),
                     Event.exit(Range(25, 25), kind=BlockContainer.PARA),
@@ -353,12 +333,12 @@ class TestEventParser(unittest.TestCase):
                 "- one\n  - two\n",
                 #012345 67890123
                 [
-                    Event.enter(Range(0, 0), BlockContainer.LIST).with_list_styles([
-                        bullet_style('-')
-                    ]),
-                    Event.enter(Range(0, 0), BlockContainer.LIST_ITEM).with_list_styles([
-                        bullet_style('-')
-                    ]),
+                    Event.enter(Range(0, 0), BlockContainer.LIST).with_list_style(
+                        unordered_style('-')
+                    ),
+                    Event.enter(Range(0, 0), BlockContainer.LIST_ITEM).with_list_style(
+                        unordered_style('-')
+                    ),
                     Event.enter(Range(2,2), kind=BlockContainer.PARA),
                     Event.str(2,4),
                     Event.softbreak(5,5),

@@ -17,7 +17,19 @@ from djot.lex import (
     FnDefToken,
     parse_reference_definition,
     RefDefToken,
+    ListMarkerToken,
+    parse_list,
+    classify_ordinal,
 )
+
+from djot.common.list_style import (
+    OrdinalKind,
+    UnorderedListStyle,
+    TaskListStyle,
+    DefinitionListStyle,
+    OrderedListStyle,
+)
+
 class TestCursor(unittest.TestCase):
     def test_next_line(self):
         text = "hello\nworld\n  foo\n\nbar"
@@ -88,6 +100,20 @@ class TestCursor(unittest.TestCase):
         ))
         self.assertEqual(cursor.indent, 2)
 
+class TestToken(unittest.TestCase):
+
+    def test_symbol(self):
+        text = ":symbol:"
+        #       01234567
+
+        cursor = Cursor(text)
+
+        actual = parse_symbol(cursor, 0, len(text))
+
+        self.assertEqual(actual, Range(
+            start=0,
+            end=7
+        ))
 
     def test_div_start(self):
         text = ":::: foo \nhello\n\nhi\n::::"
@@ -274,18 +300,187 @@ class TestCursor(unittest.TestCase):
             end_pos=8,
         ))
 
-    def test_symbol(self):
-        text = ":symbol:"
-        #       01234567
+class TestList(unittest.TestCase):
 
-        cursor = Cursor(text)
+    def test_parse_bullet(self):
+        cases = [(
+                '- ',
+                ListMarkerToken(
+                    marker_span=Range(0, 0),
+                    style=UnorderedListStyle.new('-')
+                )
+            ),
+            (
+                ': ',
+                ListMarkerToken(
+                    marker_span=Range(0, 0),
+                    style=DefinitionListStyle()
+                )
+            ),
+            (
+                '- [ ] ',
+                #012345
+                ListMarkerToken(
+                    marker_span=Range(0, 4),
+                    style=TaskListStyle.new('-', ' '),
+                    checkbox_span=Range(2, 4)
+                )
+            ),
+            (
+                '- [X] ',
+                #012345
+                ListMarkerToken(
+                    marker_span=Range(0, 4),
+                    style=TaskListStyle.new('-', 'X'),
+                    checkbox_span=Range(2, 4)
+                )
+            ),
+            (
+                '- [x] ',
+                #012345
+                ListMarkerToken(
+                    marker_span=Range(0, 4),
+                    style=TaskListStyle.new('-', 'x'),
+                    checkbox_span=Range(2, 4)
+                )
+            )
+        ]
 
-        actual = parse_symbol(cursor, 0, len(text))
+        for text, expected in cases:
+            with self.subTest(text):
+                cursor = Cursor(text)
+                token = parse_list(cursor, 0, len(text))
+                self.assertEqual(token, expected)
 
-        self.assertEqual(actual, Range(
-            start=0,
-            end=7
-        ))
+    def test_parse_ordered(self):
+        cases = [
+            (
+                '1. ',
+                #012
+                ListMarkerToken(
+                    marker_span=Range(0, 1),
+                    style=OrderedListStyle.new('1', '.'),
+                )
+            ),
+            (
+                '1) ',
+                #012
+                ListMarkerToken(
+                    marker_span=Range(0, 1),
+                    style=OrderedListStyle.new('1', ')'),
+                )
+            ),
+            (
+                '(1) ',
+                #0123
+                ListMarkerToken(
+                    marker_span=Range(0, 2),
+                    style=OrderedListStyle.new('1', '()'),
+                )
+            ),
+            (
+                'a. ',
+                #012
+                ListMarkerToken(
+                    marker_span=Range(0, 1),
+                    style=OrderedListStyle.new('a', '.'),
+                )
+            ),
+            (
+                'a) ',
+                #012
+                ListMarkerToken(
+                    marker_span=Range(0, 1),
+                    style=OrderedListStyle.new('a', ')'),
+                )
+            ),
+            (
+                '(a) ',
+                #0123
+                ListMarkerToken(
+                    marker_span=Range(0, 2),
+                    style=OrderedListStyle.new('a', '()'),
+                )
+            ),
+            (
+                'i. ',
+                #012
+                ListMarkerToken(
+                    marker_span=Range(0, 1),
+                    style=OrderedListStyle.new('ia', '.'),
+                )
+            ),
+            (
+                'i) ',
+                #012
+                ListMarkerToken(
+                    marker_span=Range(0, 1),
+                    style=OrderedListStyle.new('ia', ')'),
+                )
+            ),
+            (
+                '(i) ',
+                #0123
+                ListMarkerToken(
+                    marker_span=Range(0, 2),
+                    style=OrderedListStyle.new('ia', '()'),
+                )
+            )
+        ]
+
+        for text, expected in cases:
+            with self.subTest(text):
+                # self.assertEqual(parse_ordered_marker(text), expected)
+                cursor = Cursor(text)
+                token = parse_list(cursor, 0, len(text))
+                self.assertEqual(token, expected)
+
+    def test_classify_ordinal(self):
+        cases = [
+            (
+                '1',
+                [
+                    OrdinalKind.DECIMAL
+                ]
+            ),
+            (
+                'i',
+                [
+                    OrdinalKind.ROMAN_LOWER,
+                    OrdinalKind.ALPHA_LOWER,
+                ]
+            ),
+            (
+                'a',
+                [
+                    OrdinalKind.ALPHA_LOWER,
+                ]
+            ),
+            (
+                'A',
+                [
+                    OrdinalKind.ALPHA_UPPER,
+                ]
+            ),
+            (
+                'iv',
+                [
+                    OrdinalKind.ROMAN_LOWER,
+                ]
+            ),
+            (
+                'XI',
+                [
+                    OrdinalKind.ROMAN_UPPER,
+                ]
+            )
+        ]
+
+        for text, expected in cases:
+            with self.subTest(text):
+                self.assertEqual(classify_ordinal(text), expected)
+
+
 
 
 if __name__ == '__main__':

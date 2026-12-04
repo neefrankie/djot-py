@@ -430,7 +430,7 @@ class TestParser(unittest.TestCase):
                 ),
                 OrderedList(
                     style=OrderedListStyle(
-                        ordinal=OrdinalKind.DECIMAL,
+                        ordinals=[OrdinalKind.DECIMAL],
                         delimiter=OrderedListDelimiter.PERIOD
                     ),
                     children=[
@@ -449,7 +449,7 @@ class TestParser(unittest.TestCase):
                 ),
                 OrderedList(
                     style=OrderedListStyle(
-                        ordinal=OrdinalKind.ROMAN_LOWER,
+                        ordinals=[OrdinalKind.ROMAN_LOWER],
                         delimiter=OrderedListDelimiter.TWO_PARENS
                     ),
                     children=[
@@ -541,7 +541,6 @@ class TestParser(unittest.TestCase):
             footnotes={},
             children=[
                 Div(
-                    attributes={'class': 'foo'},
                     children=[
                         Para(
                             children=[
@@ -564,17 +563,21 @@ class TestParser(unittest.TestCase):
     def test_footnotes(self):
         ast = parse("[^note]: This is a\nnote\n\n  second par\n\nafter note\n")
         expected = Doc(
+            children=[
+                Para(
+                    children=[
+                        Str(text='after note')
+                    ]
+                )
+            ],
             references={},
             footnotes={
                 'note': Footnote(
                     children=[
                         Para(
                             children=[
-                                Str(text='This is a')
-                            ]
-                        ),
-                        Para(
-                            children=[
+                                Str(text='This is a'),
+                                SoftBreak(),
                                 Str(text='note')
                             ]
                         ),
@@ -583,17 +586,12 @@ class TestParser(unittest.TestCase):
                                 Str(text='second par')
                             ]
                         ),
-                        Para(
-                            children=[
-                                Str(text='after note')
-                            ]
-                        )
                     ],
                     label='note',
                 )
             },
-            children=[],
         )
+
         self.assertEqual(ast, expected)
 
     def test_verbatim(self):
