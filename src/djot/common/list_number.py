@@ -51,7 +51,7 @@ def parse_ordered_number(marker: str, style: OrderedListStyle) -> int:
 
     s = marker.replace('(', '').replace(')', '').replace('.', '')
 
-    match style.ordinal:
+    match style.ordinals[0]:
         case OrdinalKind.DECIMAL:
             return int(s)
         case OrdinalKind.ALPHA_UPPER | OrdinalKind.ALPHA_LOWER:
@@ -132,7 +132,7 @@ def number_to_str(num: int, kind: OrdinalKind) -> str:
             return number_to_roman(num).upper()
 
 def format_number(num: int, ol: OrderedListStyle) -> str:
-    num_str = number_to_str(num, ol.ordinal)
+    num_str = number_to_str(num, ol.ordinals[0])
 
     match ol.delimiter:
         case OrderedListDelimiter.PAREN:
