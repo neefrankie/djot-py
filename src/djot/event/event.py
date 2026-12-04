@@ -4,7 +4,7 @@ from typing import List, Optional, Union
 from djot.common import (
     Range,
     Alignment,
-    ListStyle
+    BaseListStyle,
 )
 
 from .kind import (
@@ -21,7 +21,7 @@ from .kind import (
 
 @dataclass(slots=True)
 class ListPayload:
-    styles: List[ListStyle]
+    style: BaseListStyle
     
 
 @dataclass(slots=True)
@@ -87,14 +87,15 @@ class Event:
     def adjust_end(self, to: int):
         self.span.end = to
 
-    def with_list_styles(self, styles: List[ListStyle]):
+    def with_list_style(self, style: BaseListStyle):
         if self.kind != BlockContainer.LIST and self.kind != BlockContainer.LIST_ITEM:
             return self
-        
+
         self.payload = ListPayload(
-            styles=styles,
+            style=style,
         )
         return self
+        
 
     def with_table_alignment(self, align: Alignment):
         if self.kind != InlineLeaf.TABLE_SEPARATOR:
