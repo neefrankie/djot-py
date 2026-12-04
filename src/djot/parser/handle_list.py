@@ -13,7 +13,14 @@ from djot.ast import (
     TaskListItem,
     ListItem,
 )
-from djot.common import Pos
+from djot.common import (
+    Pos,
+    parse_ordered_number,
+    UnorderedListStyle,
+    TaskListStyle,
+    DefinitionListStyle,
+    OrderedListStyle,
+)
 from djot.event import (
     Event,
     ListPayload,
@@ -23,8 +30,6 @@ from djot.event import (
     InlineLeaf,
     BlockLeaf,
 )
-from djot.common.list_style import ListStyle
-from djot.common.list_number import parse_ordered_number
 from djot.logger import logger
 
 from .state import (
@@ -41,15 +46,13 @@ class ListHandler(Handler):
         return BlockContainer.LIST
     
     def on_enter(self, state: BuildingState, ctx: DocumentContext, event: Event) -> Frame | None:
-        styles: List[ListStyle] = []
-        if isinstance(event.payload, ListPayload):
-            styles = event.payload.styles.copy()
+        assert isinstance(event.payload, ListPayload)
 
         frame = Frame(
             kind=event.kind,
             start_pos=event.startpos,
             list_data=ListData(
-                styles=styles,
+                style=event.payload.style,
             ),
         )
 
@@ -69,15 +72,13 @@ class ListHandler(Handler):
 
     def _create_list_node(self, frame: Frame, pos: Pos | None, list_data: ListData) -> AstNode:
 
-        first_style = list_data.styles[0]
-        if not first_style:
-            raise Exception('No style defined for list')
+        style = list_data.style
 
         # In djot.js, it called a function `tightenContainerEnd(node);`.
         # The author might be trying to fix indeterministic cursor problem
         # generated during the event parsing pahse.
         
-        if first_style.is_definition:
+        if isinstance(style, DefinitionListStyle):
             return DefinitionList(
                 attributes=frame.attributes.build(),
                 pos=pos,
@@ -86,7 +87,7 @@ class ListHandler(Handler):
 
         is_loose = frame.is_loose_list()
 
-        if first_style.is_task:
+        if isinstance(style, TaskListStyle):
             return TaskList(
                 attributes=frame.attributes.build(),
                 pos=pos,
@@ -94,34 +95,29 @@ class ListHandler(Handler):
                 loose=is_loose,
             )
 
-        if first_style.is_bullet:
-            assert first_style.unordered is not None
+        if isinstance(style, UnorderedListStyle):
             return BulletList(
                 attributes=frame.attributes.build(),
                 pos=pos,
                 children=frame.pop_list_item(),
                 loose=is_loose,
-                style=first_style.unordered
+                style=style.bullet
             )
 
-        assert first_style.ordered is not None
+        assert isinstance(style, OrderedListStyle)
 
         list_start = parse_ordered_number(
             list_data.first_marker,
-            first_style.ordered,
+            style,
         )
         return OrderedList(
             attributes=frame.attributes.build(),
             pos=pos,
             children=frame.pop_list_item(),
             loose=is_loose,
-            style=first_style.ordered,
+            style=style,
             start=list_start
         )
-
-
-def is_definition(styles: List[ListStyle]) -> bool:
-    return len(styles)==1 and styles[0].is_definition
 
 
 # BlockContainer.LIST_ITEM
@@ -161,17 +157,18 @@ class ListItemHandler(Handler):
         logger.debug(f'🍄 ListItemHandler.on_enter: {event}')
 
         list_frame = state.current_frame # parent list
-        styles = []
-        if isinstance(event.payload, ListPayload):
-            styles = event.payload.styles
+        assert isinstance(event.payload, ListPayload)
 
-        list_frame.merge_list_item_styles(styles, ctx.get_leaf_text(event))
+        list_frame.merge_list_item_styles(
+            style=event.payload.style,
+            marker=ctx.get_leaf_text(event)
+        )
 
         frame = Frame(
             kind=event.kind,
             start_pos=event.startpos,
             list_item_data=ListItemData(
-                is_definition=is_definition(styles),
+                is_definition=isinstance(event.payload.style, DefinitionListStyle),
             )
         )
         return frame

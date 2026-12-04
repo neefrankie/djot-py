@@ -1,7 +1,10 @@
 from dataclasses import dataclass, field
 from typing import List, Optional, Type, TypeVar, cast
 
-from djot.common import Alignment
+from djot.common import (
+    Alignment,
+    BaseListStyle
+)
 from djot.event import (
     EventKind,
     BlockContainer,
@@ -19,7 +22,6 @@ from djot.ast import (
     Cell,
 )
 from djot.logger import logger
-from djot.common.list_style import ListStyle
 
 from .attr import AttrBuilder
 from .string import iter_string_content
@@ -29,7 +31,7 @@ N = TypeVar("N", bound=AstNode)
 
 @dataclass(slots=True)
 class ListData:
-    styles: List[ListStyle]
+    style: BaseListStyle
     first_marker: str = ''
     has_internal_blank_line: bool = False
     item_has_blankline: bool = False
@@ -159,11 +161,11 @@ class Frame:
         self.children[idx] = child
         
 
-    def merge_list_item_styles(self, styles: List[ListStyle], marker: str):
+    def merge_list_item_styles(self, style: BaseListStyle, marker: str):
         # Current frame is LIST
         if self.list_data is None:
             self.list_data = ListData(
-                styles=styles,
+                style=style,
                 first_marker=marker,
             )
             return
@@ -174,8 +176,7 @@ class Frame:
         # For example, if a list item starts with 'i.', it might be
         # roman numeral or alpha letter.
         # However, if later items starts with 'j.', we know its alpha.
-        if styles and len(styles) < len(self.list_data.styles):
-            self.list_data.styles = styles
+        self.list_data.style.intersect(style)
 
         if not self.list_data.first_marker:
             self.list_data.first_marker = marker
