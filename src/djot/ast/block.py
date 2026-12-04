@@ -1,11 +1,10 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from djot.common.list_style import (
     OrderedListStyle,
     BulletKind,
 )
 from .base import (
-    HasChildren,
     BlockContainer,
     BlockLeaf,
     BlockAtom,
@@ -125,7 +124,7 @@ class DefinitionList(BlockContainer[DefinitionListItem]):
         return 'definition_list'
 
 @dataclass(kw_only=True)
-class Table(BlockContainer[Caption | Row]):
+class Table(BlockContainer[Row]):
     caption: Caption | None = None
 
     @property
