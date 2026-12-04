@@ -137,6 +137,7 @@ class FencedDivRule(BlockRule):
         # Because here we should actually signal that the fence div is closed!
         # However, in original djot.js implementation, it always delegate
         # to the close method for cleanup.
+        
         frame.update_closing_boundary(
             span.start,
             span.end
@@ -146,8 +147,37 @@ class FencedDivRule(BlockRule):
         return ContinueResult(
             frame_action=FrameAction.EXPLICIT_CLOSE,
             line_action=LineAction.CONSUMED,
-            # TODO: can we emit events here?
+            # To have blankline event, change this to PROCEED.
+            # However, I'm not sure which approach is better.
         )
+    """
+    Extra blankline in fenced div
+
+    In the test file block.spec.ts, there is an extra event `{ startpos: 24, endpos: 24, annot: "blankline" }` on line 246.
+    It is the position of newline char after ending colon:
+
+    ```djot
+    ::: warning
+
+    ::: <- Here
+    ```
+
+    In my view it should not be treated as a blankline.
+    This newline is undefined in Djot syntax.
+
+    Let's figure out why there is a trailing blankline.
+    When djot.js sees the ending `:::`, its continue method returns
+    `false`, and set cursor to `\r` if it exists, otherwise `\n`.
+    So the check continuations loops stops before this container.
+    When it comes to open stage, no rule works for current cursor
+    position which is the the return or newline char.
+    Since it is not lazy content, the container is closed.
+    Then it falls into `tip.content === ContentType.Block` and `isBlank`
+    branch, which creates a blankline event for the trailing return or newline char.
+
+    A improved approach should close the container at checking continuations step and jump to next line directly.
+    Fenced div is a explicitly closed element. There's no neeed to let it falltrough.
+    """
 
 
     def on_close(
