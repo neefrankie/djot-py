@@ -1,6 +1,7 @@
-from enum import Enum, StrEnum, auto
+from abc import ABC, abstractmethod
+from enum import StrEnum
 from dataclasses import dataclass
-from typing import List, NamedTuple
+from typing import List
 
 class BulletKind(StrEnum):
     PLUS = '+'
@@ -13,21 +14,11 @@ class BulletKind(StrEnum):
     def __repr__(self) -> str:
         return f'BulletKind({self.name})'
 
-class UnorderedListStyle(NamedTuple):
-    bullet: BulletKind
-
 class CheckboxKind(StrEnum):
     EMPTY = ' '
     LOWER_X = 'x'
     UPPER_X = 'X'
 
-class TaskListStyle(NamedTuple):
-    bullet: BulletKind
-    checkbox: CheckboxKind
-
-    def __str__(self) -> str:
-        return f'{self.bullet.value} [{self.checkbox.value}]'
-    
 class OrdinalKind(StrEnum):
     DECIMAL = '1'    # 1, 2, 3
     ROMAN_LOWER = 'i'  # i, ii, iii
@@ -50,99 +41,80 @@ class OrderedListDelimiter(StrEnum):
                 return self.value
         
     def __repr__(self) -> str:
-        return f'DelimiterKind({self.name})'
+        return f'OrderedListDelimiter({self.name})'
 
-class OrderedListStyle(NamedTuple):
-    ordinal: OrdinalKind
+class BaseListStyle(ABC):
+    @abstractmethod
+    def intersect(self, other: 'BaseListStyle') -> bool:
+        pass
+
+@dataclass(slots=True)
+class UnorderedListStyle(BaseListStyle):
+    bullet: BulletKind
+
+    def intersect(self, other: 'BaseListStyle') -> bool:
+        if isinstance(other, UnorderedListStyle):
+            return self.bullet == other.bullet
+        return False
+
+    @classmethod
+    def new(cls, marker: str) -> 'UnorderedListStyle':
+        return cls(bullet=BulletKind(marker))
+
+@dataclass(slots=True)
+class TaskListStyle(BaseListStyle):
+    bullet: BulletKind
+    checkbox: CheckboxKind
+
+    def intersect(self, other: 'BaseListStyle') -> bool:
+        if isinstance(other, TaskListStyle):
+            return self.bullet == other.bullet
+        return False
+
+    @classmethod
+    def new(cls, marker: str, checker: str) -> 'TaskListStyle':
+        return cls(bullet=BulletKind(marker), checkbox=CheckboxKind(checker))
+
+@dataclass(slots=True)
+class DefinitionListStyle(BaseListStyle):
+
+    def intersect(self, other: 'BaseListStyle') -> bool:
+        return isinstance(other, DefinitionListStyle)
+
+@dataclass(slots=True)
+class OrderedListStyle(BaseListStyle):
+    ordinals: List[OrdinalKind]
     delimiter: OrderedListDelimiter
 
-    def __str__(self) -> str:
-        ordinal = self.ordinal.value
-        match self.delimiter:
-            case OrderedListDelimiter.PERIOD:
-                return f'{ordinal}.'
-            case OrderedListDelimiter.PAREN:
-                return f'{ordinal})'
-            case OrderedListDelimiter.TWO_PARENS:
-                return f'({ordinal})'
-
-
-class ListKind(Enum):
-    UNORDERED = auto()
-    TASK = auto()
-    DEFINITION = auto() # data definition item has no data attached.
-    ORDERED = auto()
-
-
-@dataclass(frozen=True, slots=True)
-class ListStyle:
-    list_type: ListKind
-    unordered: BulletKind | None = None
-    task: TaskListStyle | None = None
-    ordered: OrderedListStyle | None = None
-
-    @classmethod
-    def new_defition(cls) -> 'ListStyle':
-        return ListStyle(
-            list_type=ListKind.DEFINITION,
-        )
-
-    @classmethod
-    def new_bullet(cls, marker: str) -> 'ListStyle':
-        return cls(
-            list_type=ListKind.UNORDERED,
-            unordered=BulletKind(marker),
-        )
-
-    @classmethod
-    def new_task(cls, marker: str, checker: str) -> 'ListStyle':
-        return cls(
-            list_type=ListKind.TASK,
-            task=TaskListStyle(
-                bullet=BulletKind(marker),
-                checkbox=CheckboxKind(checker),
-            ),
-        )
-
-    @classmethod
-    def new_ordered(cls, ordinal: OrdinalKind, delimiter: str) -> 'ListStyle':
-        return cls(
-            list_type=ListKind.ORDERED,
-            ordered=OrderedListStyle(ordinal, OrderedListDelimiter(delimiter)),
-        )
-
     @property
-    def is_task(self) -> bool:
-        return self.list_type == ListKind.TASK
+    def ordinal(self) -> OrdinalKind:
+        return self.ordinals[0]
 
-    @property
-    def is_definition(self) -> bool:
-        return self.list_type == ListKind.DEFINITION
+    def intersect(self, other: 'BaseListStyle') -> bool:
+        if not isinstance(other, OrderedListStyle):
+            return False
 
-    @property
-    def is_bullet(self) -> bool:
-        return self.list_type == ListKind.UNORDERED
+        if self.delimiter != other.delimiter:
+            return False
 
-    def __repr__(self) -> str:
-        return f'ListStyle(list_type={self.list_type!r}, bullet={self.unordered!r}, task={self.task!r}, ordered={self.ordered!r})'
+        incoming_set = set(other.ordinals)
+        common = [item for item in self.ordinals if item in incoming_set]
+        if not common:
+            return False
 
-    def __str__(self) -> str:
-        match self.list_type:
-            case ListKind.UNORDERED:
-                assert self.unordered is not None
-                return self.unordered.value
-            case ListKind.TASK:
-                assert self.task is not None
-                return str(self.task)
-            case ListKind.DEFINITION:
-                return ':'
-            case ListKind.ORDERED:
-                assert self.ordered is not None
-                return str(self.ordered)
+        self.ordinals = common
+        return True
 
-def intersect_list_styles(
-    current: List[ListStyle],
-    incoming: List[ListStyle],
-) -> List[ListStyle]:
-    incoming_set = set(incoming)
-    return [item for item in current if item in incoming_set]
+    @classmethod
+    def new(cls, ordinals: str, delimiter: str) -> 'OrderedListStyle':
+        return cls(
+            ordinals=[
+                OrdinalKind(ch)
+                for ch in ordinals
+            ],
+            delimiter=OrderedListDelimiter(delimiter),
+        )
+
+
+
+
