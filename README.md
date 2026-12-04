@@ -116,29 +116,4 @@ Those syntax-driven should at least return 3 states:
 - `STOP`: I cannot continue on the new element. But we should delay closing myself until we are sure there are no lazy content.
 - `CLOSE`: Find closing markup so I could be closed immediately.
 
-### Extra blankline in fenced div
 
-In the test file block.spec.ts, there is an extra event `{ startpos: 24, endpos: 24, annot: "blankline" }` on line 246.
-It is the position of newline char after ending colon:
-
-```djot
-::: warning
-
-::: <- Here
-```
-
-In my view it should not be treated as a blankline.
-This newline is undefined in Djot syntax.
-
-Let's figure out why there is a trailing blankline.
-When djot.js sees the ending `:::`, its continue method returns
-`false`, and set cursor to `\r` if it exists, otherwise `\n`.
-So the check continuations loops stops before this container.
-When it comes to open stage, no rule works for current cursor
-position which is the the return or newline char.
-Since it is not lazy content, the container is closed.
-Then it falls into `tip.content === ContentType.Block` and `isBlank`
-branch, which creates a blankline event for the trailing return or newline char.
-
-A improved approach should close the container at checking continuations step and jump to next line directly.
-Fenced div is a explicitly closed element. There's no neeed to let it falltrough.
