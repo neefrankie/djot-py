@@ -16,10 +16,6 @@ from .common import (
     Pos,
     SourceLoc,
 )
-from .common.list_style import (
-    OrderedListStyle,
-    BulletKind,
-)
 
 from .ast import (
     AstNode,
