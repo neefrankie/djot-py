@@ -21,7 +21,6 @@ class BlockContainer(Enum):
     PARA = auto()
     TABLE = auto()
     TABLE_ROW = auto()
-    DOC = auto() # Placeholder for the root node
 
 class BlockLeaf(Enum):
     BLANKLINE = auto()
