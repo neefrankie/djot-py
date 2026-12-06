@@ -6,6 +6,7 @@ from typing import Dict, Sequence, Set, Tuple
 from djot.common import (
     OrdinalKind,
     Alignment,
+    AttrBuilder,
 )
 from djot.logger import logger
 
@@ -67,7 +68,6 @@ from djot.ast import (
     SingleQuoted,
     get_string_content
 )
-
     
 
 @dataclass(slots=True)
@@ -137,29 +137,29 @@ class HTMLRenderer:
         node: AstNode,
         extra_attrs: Dict[str, str] | None = None
     ) -> str:
-        result = ''
+        builder = AttrBuilder()
         if extra_attrs:
-            for k, v in extra_attrs.items():
-                if k == 'class':
-                    if node.attributes and 'class' in node.attributes:
-                        v = f'{v} {node.attributes["class"]}'
-                    result += f' {k}="{self.escape_attribute(v)}"'
-                else:
-                    result += f' {k}="{self.escape_attribute(v)}"'
+            builder.update(extra_attrs)
 
-        attributes  = node.attributes or {}
+        if node.attributes:
+            builder.update(node.attributes)
 
-        if attributes:
-            for k, v in attributes.items():
-                if not (k == 'class' and extra_attrs and 'class' in extra_attrs):
-                    result += f' {k}="{self.escape_attribute(v)}"'
+        if node.auto_attributes:
+            builder.update(node.auto_attributes)
 
         if node.pos:
             sp = node.pos.start
             ep = node.pos.end
-            result += f' data-startpos="{sp.line}:{sp.col}:{sp.offset}" data-endpos="{ep.line}:{ep.col}:{ep.offset}"'
+            builder['data-startpos'] = f"{sp.line}:{sp.col}:{sp.offset}"
+            builder['data-endpos'] = f"{ep.line}:{ep.col}:{ep.offset}"
 
-        return result
+        if builder.is_empty:
+            return ''
+        
+        return ' ' + ' '.join(
+            f'{k}="{self.escape_attribute(v)}"'
+            for k, v in builder.items()
+        )
 
     def render_tag(
         self, 
@@ -168,7 +168,12 @@ class HTMLRenderer:
         extra_attrs: Dict[str, str] | None = None
     ) -> str:
         attributes = ''
-        if node.attributes or extra_attrs or node.pos:
+        if (
+            node.attributes
+            or node.auto_attributes
+            or extra_attrs
+            or node.pos
+        ):
             attributes = self.render_attributes(node, extra_attrs)
 
         return f'<{tag}{attributes}>'
