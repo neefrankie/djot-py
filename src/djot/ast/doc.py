@@ -32,6 +32,7 @@ class Reference(AstNode):
 @dataclass(kw_only=True)
 class Doc(HasChildren[BlockNode]):
     references: Dict[str, Reference]
+    auto_references: Dict[str, Reference]
     footnotes: Dict[str, Footnote]
 
     @property
