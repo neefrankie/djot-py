@@ -1,10 +1,9 @@
 from dataclasses import dataclass
-from enum import Enum, StrEnum
+from enum import Enum
 
 from .base import (
     AstNode,
     BlockContainer,
-    InlineContainer,
     InlineNode,
     BlockNode,
 )
