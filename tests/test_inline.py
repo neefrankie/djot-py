@@ -53,7 +53,7 @@ class TestInlineParser(unittest.TestCase):
 
         self.assertEqual(parser.get_matches(), expected)
 
-    def test_parse_escaped(self):
+    def test_escaped(self):
         text = '\\"\\*\\ \\a \\\n'
         #        01 23 45 678 90
         parser = InlineParser(
@@ -77,7 +77,7 @@ class TestInlineParser(unittest.TestCase):
 
         self.assertEqual(parser.get_matches(), expected)
 
-    def test_parse_autolinks(self):
+    def test_autolinks(self):
         parser = InlineParser(
             cursor=Cursor('<http://example.com?foo=bar&baz=&amp;x2>'),
             
@@ -93,7 +93,7 @@ class TestInlineParser(unittest.TestCase):
 
         self.assertEqual(parser.get_matches(), expected)
 
-    def test_parse_email_autolinks(self):
+    def test_email_autolinks(self):
             parser = InlineParser(
                 cursor=Cursor('<me@example.com>'),
                 

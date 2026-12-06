@@ -27,6 +27,7 @@ from djot.ast import (
     ThematicBreak,
     Div,
     Figure,
+    Section,
     Footnote,
     Verbatim,
     NonBreakingSpace,
@@ -135,20 +136,31 @@ class TestParser(unittest.TestCase):
         #            012345678 901234567 89012
 
         expected = Doc(
-            references={},
-            footnotes={},
             children=[
-                Heading(
-                    level=2,
+                Section(
+                    auto_attributes={
+                        'id': 'hello-there-lazy'
+                    },
                     children=[
-                        Str(text='hello'),
-                        SoftBreak(),
-                        Str(text='there'),
-                        SoftBreak(),
-                        Str(text='lazy')
+                        Heading(
+                            level=2,
+                            children=[
+                                Str(text='hello'),
+                                SoftBreak(),
+                                Str(text='there'),
+                                SoftBreak(),
+                                Str(text='lazy')
+                            ]
+                        )
                     ]
+                )                
+            ],
+            auto_references={
+                'hello there lazy': Reference(
+                    label='hello there lazy',
+                    destination='#hello-there-lazy',
                 )
-            ]
+            }
         )
 
         self.assertEqual(ast, expected)
@@ -1018,11 +1030,17 @@ class TestParser(unittest.TestCase):
         #            0123456789 0 1234567890123456789
         # 
         expected = Doc(
-            references={},
-            footnotes={},
+            auto_references={
+                'testing': Reference(
+                    label='testing',
+                    destination='#testing',
+                )
+            },
             children=[
-                Heading(
-                    level=1,
+                Section(
+                    auto_attributes={
+                        'id': 'testing'
+                    },
                     pos=Pos(
                         start=SourceLoc(
                             line=1,
@@ -1030,49 +1048,51 @@ class TestParser(unittest.TestCase):
                             offset=0,
                         ),
                         end=SourceLoc(
-                            line=1,
-                            col=10,
-                            offset=9,
-                        )
-                    ),
-                    children=[
-                        Str(
-                            text='testing',
-                            pos=Pos(
-                                start=SourceLoc(
-                                    line=1,
-                                    col=3,
-                                    offset=2,
-                                ),
-                                end=SourceLoc(
-                                    line=1,
-                                    col=9,
-                                    offset=8,
-                                )
-                            )
-                        )
-                    ]
-                ),
-                BlockQuote(
-                    pos=Pos(
-                        start=SourceLoc(
-                            line=3,
-                            col=1,
-                            offset=11,
-                        ),
-                        end=SourceLoc(
                             line=3,
                             col=20,
                             offset=30,
                         )
+
                     ),
                     children=[
-                        Para(
+                        Heading(
+                            level=1,
+                            pos=Pos(
+                                start=SourceLoc(
+                                    line=1,
+                                    col=1,
+                                    offset=0,
+                                ),
+                                end=SourceLoc(
+                                    line=1,
+                                    col=10,
+                                    offset=9,
+                                )
+                            ),
+                            children=[
+                                Str(
+                                    text='testing',
+                                    pos=Pos(
+                                        start=SourceLoc(
+                                            line=1,
+                                            col=3,
+                                            offset=2,
+                                        ),
+                                        end=SourceLoc(
+                                            line=1,
+                                            col=9,
+                                            offset=8,
+                                        )
+                                    )
+                                )
+                            ]
+                        ),
+                        BlockQuote(
                             pos=Pos(
                                 start=SourceLoc(
                                     line=3,
-                                    col=3,
-                                    offset=13,
+                                    col=1,
+                                    offset=11,
                                 ),
                                 end=SourceLoc(
                                     line=3,
@@ -1081,8 +1101,7 @@ class TestParser(unittest.TestCase):
                                 )
                             ),
                             children=[
-                                Str(
-                                    text='testing ',
+                                Para(
                                     pos=Pos(
                                         start=SourceLoc(
                                             line=3,
@@ -1091,46 +1110,64 @@ class TestParser(unittest.TestCase):
                                         ),
                                         end=SourceLoc(
                                             line=3,
-                                            col=10,
-                                            offset=20,
-                                        )
-                                    )
-                                ),
-                                Emph(
-                                    pos=Pos(
-                                        start=SourceLoc(
-                                            line=3,
-                                            col=11,
-                                            offset=21,
-                                        ),
-                                        end=SourceLoc(
-                                            line=3,
-                                            col=19,
-                                            offset=29
+                                            col=20,
+                                            offset=30,
                                         )
                                     ),
                                     children=[
                                         Str(
-                                            text="testing",
+                                            text='testing ',
                                             pos=Pos(
                                                 start=SourceLoc(
                                                     line=3,
-                                                    col=12,
-                                                    offset=22,
+                                                    col=3,
+                                                    offset=13,
                                                 ),
                                                 end=SourceLoc(
                                                     line=3,
-                                                    col=18,
-                                                    offset=28,
+                                                    col=10,
+                                                    offset=20,
                                                 )
                                             )
+                                        ),
+                                        Emph(
+                                            pos=Pos(
+                                                start=SourceLoc(
+                                                    line=3,
+                                                    col=11,
+                                                    offset=21,
+                                                ),
+                                                end=SourceLoc(
+                                                    line=3,
+                                                    col=19,
+                                                    offset=29
+                                                )
+                                            ),
+                                            children=[
+                                                Str(
+                                                    text="testing",
+                                                    pos=Pos(
+                                                        start=SourceLoc(
+                                                            line=3,
+                                                            col=12,
+                                                            offset=22,
+                                                        ),
+                                                        end=SourceLoc(
+                                                            line=3,
+                                                            col=18,
+                                                            offset=28,
+                                                        )
+                                                    )
+                                                )
+                                            ]
                                         )
                                     ]
                                 )
                             ]
                         )
                     ]
-                )
+                ),
+                
             ]
         )
 
