@@ -4,6 +4,7 @@ from djot.ast import (
     FootnoteReference,
 )
 from djot.common import Pos
+from djot.common.string import normalize_whitespace
 from djot.event import (
     Event,
     EventKind,
@@ -17,7 +18,11 @@ from .state import (
     DocumentContext,
 )
 from .handler import Handler
-from .normalize import normalize_label
+from .frame import (
+    Frame,
+    FootnoteFrame,
+)
+
 
 # BlockContainer.FOOTNOTE
 class FootnoteHandler(Handler):
@@ -35,13 +40,21 @@ class FootnoteHandler(Handler):
     @property
     def event_kind(self) -> EventKind:
         return BlockContainer.FOOTNOTE
+
+    def on_enter(self, state: BuildingState, ctx: DocumentContext, event: Event) -> Frame | None:
+        return FootnoteFrame(
+            kind=event.kind,
+            start_pos=event.startpos,
+        )
     
     def on_exit(self, state: BuildingState, ctx: DocumentContext, event: Event) -> AstNode | None:
         frame = state.pop_frame()
+        assert isinstance(frame, FootnoteFrame)
+
         pos = ctx.calc_container_pos(frame, event)
 
         if frame.label:
-            label = normalize_label(frame.label)
+            label = normalize_whitespace(frame.label)
             fn = Footnote(
                 attributes=frame.attributes.build(),
                 pos=pos,
@@ -59,7 +72,11 @@ class NoteLabelHandler(Handler):
         return InlineLeaf.NOTE_LABEL
     
     def handle_leaf(self, state: BuildingState, ctx: DocumentContext, event: Event):
-        state.current_frame.label = ctx.get_leaf_text(event) # foo in [^foo]
+        frame = state.top_frame
+        assert isinstance(frame, FootnoteFrame)
+
+        frame.label = ctx.get_leaf_text(event) # foo in [^foo]
+
 
 # InlineLeaf.FOOTNOTE_REF
 class FootnoteRefHandler(Handler):
@@ -74,5 +91,5 @@ class FootnoteRefHandler(Handler):
         fn_ref = text[2:-1]
         return FootnoteReference(
             pos=pos,
-            text=normalize_label(fn_ref)
+            text=normalize_whitespace(fn_ref)
         )

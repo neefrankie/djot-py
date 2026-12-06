@@ -15,14 +15,26 @@ from .state import (
     DocumentContext,
 )
 from .handler import Handler
+from .frame import (
+    Frame,
+    DivFrame,
+)
 
 class DivHandler(Handler):
     @property
     def event_kind(self) -> EventKind:
         return BlockContainer.DIV
+
+    def on_enter(self, state: BuildingState, ctx: DocumentContext, event: Event) -> Frame | None:
+        return DivFrame(
+            kind=event.kind,
+            start_pos=event.startpos,
+        )
     
     def on_exit(self, state: BuildingState, ctx: DocumentContext, event: Event) -> AstNode | None:
         frame = state.pop_frame()
+        assert isinstance(frame, DivFrame)
+
         pos = ctx.calc_container_pos(frame, event)
         
         if frame.is_figure:
@@ -36,7 +48,7 @@ class DivHandler(Handler):
             attributes=frame.attributes.build(),
             pos=pos,
             children=frame.pop_block_children(),
-            name=frame.div_name,
+            name=frame.name,
         )
 
 class DivNameHandler(Handler):
@@ -45,5 +57,7 @@ class DivNameHandler(Handler):
         return InlineLeaf.DIV_NAME
     
     def handle_leaf(self, state: BuildingState, ctx: DocumentContext, event: Event):
+        frame = state.top_frame
+        assert isinstance(frame, DivFrame)
         name = ctx.get_leaf_text(event)
-        state.current_frame.div_name = name
+        frame.name = name

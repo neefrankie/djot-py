@@ -13,11 +13,15 @@ from djot.event import (
     InlineLeaf,
     BlockContainer,
 )
-from djot.parser.frame import Frame
 
-from .normalize import trim_verbatim, normalize_raw_format
+
+from .normalize import trim_verbatim, get_raw_format
 from .state import BuildingState, DocumentContext, Mode
 from .handler import Handler
+from .frame import (
+    Frame,
+    CodeBlockFrame,
+)
 
 # VerbatimKind.VERBATIM
 class VerbatimHandler(Handler):
@@ -103,41 +107,7 @@ class InlineMathHandler(Handler):
         )
 
 # InlineLeaf.RAW_FORMAT
-class RawFormatHandler(Handler):
-    @property
-    def event_kind(self) -> EventKind:
-        return InlineLeaf.RAW_FORMAT
-    
-    def handle_leaf(self, state: BuildingState, ctx: DocumentContext, event: Event):
-        """
-        Code block:
 
-        ``` =html
-        <video>
-            <source src="movie.mp4" type="video/mp4">
-        </video>
-        ```
-
-        `<sometag>foos</sometag>`{=html}
-        """
-        text = ctx.get_leaf_text(event)
-        format = normalize_raw_format(text)
-        if state.mode == Mode.VERBATIM: # in a code block
-            # Entered into code block.
-            state.current_frame.format = format
-        else: # inline raw format
-            # The node is already created by this point.
-            last_node = state.last_node
-            if isinstance(last_node, Verbatim):
-                raw_inline = RawInline(
-                    attributes=last_node.attributes,
-                    pos=last_node.pos,
-                    format=format,
-                    text=last_node.text,
-                )
-                state.replace_last_node(raw_inline)
-            else:
-                raise Exception('raw_format is not after verbatim or code_block')
 
 # BlockContainer.CODE_BLOCK
 class CodeBlockHandler(Handler):
@@ -152,10 +122,14 @@ class CodeBlockHandler(Handler):
     
     def on_enter(self, state: BuildingState, ctx: DocumentContext, event: Event) -> Frame | None:
         state.switch_to_verb()
-        return super().on_enter(state, ctx, event)
+        return CodeBlockFrame(
+            kind=event.kind,
+            start_pos=event.startpos,
+        )
 
     def on_exit(self, state: BuildingState, ctx: DocumentContext, event: Event) -> AstNode | None:
         frame = state.pop_frame()
+        assert isinstance(frame, CodeBlockFrame)
         pos = ctx.calc_container_pos(frame, event)
 
         state.switch_to_normal()
@@ -182,5 +156,44 @@ class CodeLangHandler(Handler):
         return InlineLeaf.CODE_LANGUAGE
     
     def handle_leaf(self, state: BuildingState, ctx: DocumentContext, event: Event):
+        frame = state.top_frame
+        assert isinstance(frame, CodeBlockFrame)
         lang = ctx.get_leaf_text(event)
-        state.current_frame.lang = lang
+        frame.lang = lang
+
+class RawFormatHandler(Handler):
+    @property
+    def event_kind(self) -> EventKind:
+        return InlineLeaf.RAW_FORMAT
+    
+    def handle_leaf(self, state: BuildingState, ctx: DocumentContext, event: Event):
+        """
+        Code block:
+
+        ``` =html
+        <video>
+            <source src="movie.mp4" type="video/mp4">
+        </video>
+        ```
+
+        `<sometag>foos</sometag>`{=html}
+        """
+        text = ctx.get_leaf_text(event)
+        format = get_raw_format(text)
+        if state.mode == Mode.VERBATIM: # code block
+            frame = state.top_frame
+            assert isinstance(frame, CodeBlockFrame)
+            frame.format = format
+        else: # inline raw format
+            # The node is already created by this point.
+            last_node = state.last_node
+            if isinstance(last_node, Verbatim):
+                raw_inline = RawInline(
+                    attributes=last_node.attributes,
+                    pos=last_node.pos,
+                    format=format,
+                    text=last_node.text,
+                )
+                state.replace_last_node(raw_inline)
+            else:
+                raise Exception('raw_format is not after verbatim or code_block')

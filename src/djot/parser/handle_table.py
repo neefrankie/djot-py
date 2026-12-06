@@ -1,9 +1,5 @@
-from typing import List, cast
-
 from djot.ast import (
     AstNode,
-    Caption,
-    CaptionKind,
     Table,
     Row,
     Cell,
@@ -23,7 +19,11 @@ from .state import (
     DocumentContext,
 )
 from .handler import Handler
-from .frame import Frame
+from .frame import (
+    Frame,
+    TableFrame,
+    RowFrame,
+)
 
 # BlockContainer.TABLE
 class TableHandler(Handler):
@@ -32,22 +32,19 @@ class TableHandler(Handler):
         return BlockContainer.TABLE
     
     def on_enter(self, state: BuildingState, ctx: DocumentContext, event: Event) -> Frame | None:
-        return Frame(
+        return TableFrame(
             kind=event.kind,
             start_pos=event.startpos,
-            row_aligns=[],
         )
 
     def on_exit(self, state: BuildingState, ctx: DocumentContext, event: Event) -> AstNode | None:
         frame = state.pop_frame()
         pos = ctx.calc_container_pos(frame, event)
 
-        rows = frame.children
-
         return Table(
             attributes=frame.attributes.build(),
             pos=pos,
-            children=cast(List[Row], rows)
+            children=frame.pop_row_children(),
         )
 
 # BlockContainer.TABLE_ROW
@@ -57,24 +54,29 @@ class TableRowHandler(Handler):
         return BlockContainer.TABLE_ROW
     
     def on_enter(self, state: BuildingState, ctx: DocumentContext, event: Event) -> Frame | None:
-        return Frame(
-            kind=event.kind, # ROW
+        return RowFrame(
+            kind=event.kind,
             start_pos=event.startpos,
-            row_aligns=[],
         )
 
     def on_exit(self, state: BuildingState, ctx: DocumentContext, event: Event) -> AstNode | None:
         frame = state.pop_frame() # a row frame.
+        assert isinstance(frame, RowFrame)
+
         pos = ctx.calc_container_pos(frame, event)
 
-        if len(frame.children) == 0: # A separator line
+        pframe = state.top_frame
+        assert isinstance(pframe, TableFrame)
+
+        if frame.cell_aligns: # A separator line
             # When a separator frame is finished,
             # transfer the alignemnt information to the parent frame.
-            state.current_frame.merge_row_aligns(frame.row_aligns or [])
+            pframe.bubble_aligns(frame.cell_aligns)
             return None
-        
-        frame.row_aligns = []
-        cells = state.current_frame.propagate_aligns_to(frame.pop_cell_children())
+
+        cells = frame.pop_cell_children()
+        # Pass alignment from parent table to cells.
+        pframe.propagate_aligns(cells)
 
         return Row(
             attributes=frame.attributes.build(),
@@ -91,14 +93,15 @@ class TableSeparatorHandler(Handler):
     
     def handle_leaf(self, state: BuildingState, ctx: DocumentContext, event: Event):
         """Save separator alignment to row frame.
+        Default handler append leaf to parent frame's children.
+        Howevern, a seprator row is not a table row.
         
         The events looks like:
 
-        TABLE_ROW
-        TABLE_SEPARATOR
-        ...
-        TABLE_SEPARATOR
-        TABLE_ROW
+        +TABLE_ROW
+            TABLE_SEPARATOR
+            ...
+        -TABLE_ROW
 
         It first create a row frame on stack.
         Then upon each separator event, the alignment
@@ -106,13 +109,20 @@ class TableSeparatorHandler(Handler):
         When the row is ready to exit, the alignments
         are transfered to parent frame, which should be a table.
         """
-        if not isinstance(event.payload, TablePayload):
-            raise ValueError('TableSeparatorHandler: payload is not TablePayload')
-
-        state.current_frame.push_row_align(event.payload.alignment)
+        assert isinstance(event.payload, TablePayload)
+        pframe = state.top_frame
+        assert isinstance(pframe, RowFrame)
+        pframe.add_alignment(event.payload.alignment)
 
 
 class TableCellHandler(Handler):
+    """
+    +TABLE_ROW
+        +TABLE_CELL
+            INLINE
+        -TABLE_CELL
+    -TABLE_ROW
+    """
     @property
     def event_kind(self) -> EventKind:
         return InlineContainer.TABLE_CELL

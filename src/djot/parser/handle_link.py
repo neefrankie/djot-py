@@ -15,10 +15,13 @@ from djot.event import (
     InlineLeaf,
     EventKind,
 )
+from djot.common.string import (
+    normalize_whitespace
+)
 
-from .frame import Frame
-from .normalize import (
-    normalize_label
+from .frame import (
+    Frame,
+    ReferenceDefintionFrame,
 )
 from .state import BuildingState, DocumentContext
 from .handler import Handler
@@ -40,13 +43,6 @@ class LinkTextHandler(Handler):
     @property
     def event_kind(self) -> EventKind:
         return InlineContainer.LINK_TEXT
-    
-    def on_enter(self, state: BuildingState, ctx: DocumentContext, event: Event) -> Frame | None:
-        return Frame(
-            kind=event.kind,
-            start_pos=event.startpos,
-            is_image=False
-        )
     
     def on_exit(self, state: BuildingState, ctx: DocumentContext, event: Event) -> AstNode | None:
         # Do nothing when link text ends.
@@ -82,7 +78,6 @@ class ImageTextHandler(Handler):
         return Frame(
             kind=event.kind,
             start_pos=event.startpos,
-            is_image=True
         )
     
     def on_exit(self, state: BuildingState, ctx: DocumentContext, event: Event) -> AstNode | None:
@@ -115,22 +110,24 @@ class DestHandler(Handler):
 
         state.switch_to_normal()
 
-        if frame.kind == InlineContainer.IMAGE_TEXT:
-            return Image(
-                attributes=frame.attributes.build(),
-                pos=pos,
-                children=frame.pop_inline_children(),
-                destination=dest,
-                reference=None
-            )
-        elif frame.kind == InlineContainer.LINK_TEXT:
-            return Link(
-                attributes=frame.attributes.build(),
-                pos=pos,
-                children=frame.pop_inline_children(),
-                destination=dest,
-                reference=None,
-            )
+        match frame.kind:
+            case InlineContainer.IMAGE_TEXT:
+                return Image(
+                    attributes=frame.attributes.build(),
+                    pos=pos,
+                    children=frame.pop_inline_children(),
+                    destination=dest,
+                    reference=None
+                )
+            case InlineContainer.LINK_TEXT:
+                return Link(
+                    attributes=frame.attributes.build(),
+                    pos=pos,
+                    children=frame.pop_inline_children(),
+                    destination=dest,
+                    reference=None,
+                )
+
         return None
 
 # InlineContainer.REFERENCE
@@ -162,22 +159,23 @@ class ReferenceHandler(Handler):
         if not ref:
             ref = frame.get_children_text()
 
-        if frame.kind == InlineContainer.IMAGE_TEXT:
-            return Image(
-                attributes=frame.attributes.build(),
-                pos=pos,
-                children=frame.pop_inline_children(),
-                destination=None,
-                reference=normalize_label(ref),
-            )
-        elif frame.kind == InlineContainer.LINK_TEXT:
-            return Link(
-                attributes=frame.attributes.build(),
-                pos=pos,
-                children=frame.pop_inline_children(),
-                destination=None,
-                reference=normalize_label(ref)
-            )
+        match frame.kind:
+            case InlineContainer.IMAGE_TEXT:
+                return Image(
+                    attributes=frame.attributes.build(),
+                    pos=pos,
+                    children=frame.pop_inline_children(),
+                    destination=None,
+                    reference=normalize_whitespace(ref),
+                )
+            case InlineContainer.LINK_TEXT:
+                return Link(
+                    attributes=frame.attributes.build(),
+                    pos=pos,
+                    children=frame.pop_inline_children(),
+                    destination=None,
+                    reference=normalize_whitespace(ref)
+                )
 
         return None
 
@@ -196,22 +194,24 @@ class RefDefHandler(Handler):
     @property
     def event_kind(self) -> EventKind:
         return BlockContainer.REFERENCE_DEFINITION
+
+    def on_enter(self, state: BuildingState, ctx: DocumentContext, event: Event) -> Frame | None:
+        return ReferenceDefintionFrame(
+            kind=self.event_kind,
+            start_pos=event.startpos,
+        )
     
     def on_exit(self, state: BuildingState, ctx: DocumentContext, event: Event) -> Optional[AstNode]:
         frame = state.pop_frame()
 
-        assert frame.kind == self.event_kind
+        assert isinstance(frame, ReferenceDefintionFrame)
 
         pos = ctx.calc_pos(
             frame.start_pos,
             event.endpos,
         )
 
-        label_val = frame.ref_def_data
-        if not label_val:
-            return None
-
-        label = normalize_label(label_val.key)
+        label = normalize_whitespace(frame.key)
 
         if not label:
             return None
@@ -220,7 +220,7 @@ class RefDefHandler(Handler):
             attributes=frame.attributes.build(),
             pos=pos,
             label=label,
-            destination=label_val.value
+            destination=frame.value
         ))
 
         return None
@@ -232,8 +232,10 @@ class ReferenceKeyHandler(Handler):
         return InlineLeaf.REFERENCE_KEY
     
     def handle_leaf(self, state: BuildingState, ctx: DocumentContext, event: Event):
+        pframe = state.top_frame
+        assert isinstance(pframe, ReferenceDefintionFrame)
         key = ctx.get_text(event.startpos+1, event.endpos)
-        state.current_frame.set_ref_key(key)
+        pframe.set_key(key)
 
 
 class ReferenceValueHandler(Handler):
@@ -242,8 +244,10 @@ class ReferenceValueHandler(Handler):
         return InlineLeaf.REFERENCE_VALUE
     
     def handle_leaf(self, state: BuildingState, ctx: DocumentContext, event: Event):
+        pframe = state.top_frame
+        assert isinstance(pframe, ReferenceDefintionFrame)
         val = ctx.get_text(event.startpos, event.endpos+1)
-        state.current_frame.set_ref_val(val)
+        pframe.set_val(val)
 
 # InlineContainer.URL
 class AutoUrlHandler(Handler):

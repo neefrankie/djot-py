@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import List, Optional, Type, TypeVar, cast
+from typing import List, Optional, Sequence, Type, TypeVar, cast
 
 from djot.common import (
     Alignment,
@@ -7,7 +7,6 @@ from djot.common import (
 )
 from djot.event import (
     EventKind,
-    BlockContainer,
 )
 from djot.ast import (
     AstNode,
@@ -20,37 +19,12 @@ from djot.ast import (
     CheckboxStatus,
     Row,
     Cell,
-    iter_string_content
+    get_string_content,
 )
-from djot.logger import logger
 
 from .attr import AttrBuilder
 
 N = TypeVar("N", bound=AstNode)
-
-
-@dataclass(slots=True)
-class ListData:
-    style: BaseListStyle
-    first_marker: str = ''
-    has_internal_blank_line: bool = False
-    item_has_blankline: bool = False
-
-    def is_loose(self) -> bool:
-        if self.has_internal_blank_line:
-            return True
-
-        return self.item_has_blankline
-
-@dataclass(slots=True)
-class ListItemData:
-    has_blank_line: bool = False
-    is_definition: bool = False
-
-@dataclass(slots=True)
-class RefDefData:
-    key: str
-    value: str
 
 @dataclass(slots=True)
 class Frame:
@@ -58,9 +32,10 @@ class Frame:
     A frame is tempoary store for the full lifecycle of
     a node's events.
     """
-    kind: EventKind
     start_pos: int
     children: List[AstNode] = field(default_factory=list)
+
+    kind: EventKind | None = None # section does not have event.
 
     # The following are structured data extracted
     # from various events.
@@ -81,26 +56,10 @@ class Frame:
     # So when inline attributes frame ends, it is 
     # transferred directly to previous node.
     attributes: AttrBuilder = field(default_factory=AttrBuilder)
+    auto_attributes: AttrBuilder = field(default_factory=AttrBuilder)
 
     # Accumulate plain text for verbatim/reference, etc.
     text_buffer: Optional[List[str]] = None
-    ref_def_data: Optional[RefDefData] = None # read on exiting reference defition; write on ref key/value
-    is_image: bool = False
-
-    list_data: Optional[ListData] = None # List
-    list_item_data: Optional[ListItemData] = None
-
-    checkbox: Optional[CheckboxStatus] = None # TaskListItem
-    
-    # raw foramt or code lang
-    format: str | None = None
-    lang: str | None = None
-
-    heading_level: int | None = None
-    row_aligns: Optional[List[Alignment]] = None
-    label: str | None = None
-
-    div_name: str | None = None
     
     @property
     def last_child(self) -> Optional[AstNode]:
@@ -115,188 +74,29 @@ class Frame:
             return ''.join(self.text_buffer)
         return ''
 
-    @property
-    def is_div(self) -> bool:
-        return self.kind == BlockContainer.DIV
+    def get_id(self) -> str | None:
+        return self.attributes.get('id')
 
-    @property
-    def is_figure(self) -> bool:
-        return self.kind == BlockContainer.DIV and self.div_name == 'figure'
-
-    @property
-    def is_list(self) -> bool:
-        return self.kind == BlockContainer.LIST
-
-    @property
-    def is_list_item(self) -> bool:
-        return self.kind == BlockContainer.LIST_ITEM
-
-    @property
-    def is_definition_item(self) -> bool:
-        if not self.is_list_item:
-            return False
-
-        if self.list_item_data is None:
-            return False
-
-        return self.list_item_data.is_definition
+    def set_auto_id(self, val: str):
+        self.auto_attributes.set_id(val)
 
     def cache_text(self, text: str):
         if self.text_buffer is None:
             self.text_buffer = []
         
         self.text_buffer.append(text)
-
-    def iter_children_text(self):
-        for node in self.children:
-            yield from iter_string_content(node) 
     
     def get_children_text(self) -> str:
-        return ''.join(self.iter_children_text())     
+        return ''.join([
+            get_string_content(node)
+            for node in self.children
+        ])     
 
     def add_child(self, child: AstNode):
         self.children.append(child)
 
     def replace_child(self, child: AstNode, idx: int):
         self.children[idx] = child
-        
-
-    def merge_list_item_styles(self, style: BaseListStyle, marker: str):
-        # Current frame is LIST
-        if self.list_data is None:
-            self.list_data = ListData(
-                style=style,
-                first_marker=marker,
-            )
-            return
-        
-        # narrow styles
-        # Update list styles with latest list item style
-        # If a later item has fewer styles, use it.
-        # For example, if a list item starts with 'i.', it might be
-        # roman numeral or alpha letter.
-        # However, if later items starts with 'j.', we know its alpha.
-        self.list_data.style.intersect(style)
-
-        if not self.list_data.first_marker:
-            self.list_data.first_marker = marker
-
-        return self
-
-    def set_list_blankline(self):
-        if self.list_data:
-            self.list_data.has_internal_blank_line = True
-        else:
-            logger.warning(f'List frame does not set list_data yet.')
-
-    def set_listitem_blankline(self):
-        """When a blankline is seen inside list item"""
-        if self.list_item_data:
-            self.list_item_data.has_blank_line = True
-            return
-        
-        self.list_item_data = ListItemData(
-            has_blank_line=True
-        )
-
-    def bubble_listitem_bankline(self):
-        if not self.is_list:
-            logger.warning(f'Cannot buble list item blanline: current frame is {self.kind}')
-            return
-        if self.list_data is None:
-            logger.warning(f'Cannot bubble list item blanline: current does not have list_data')
-            return
-
-        self.list_data.item_has_blankline = True
-
-    def is_loose_list(self) -> bool:
-        if not self.is_list:
-            raise Exception(f'Current frame is not list: {self.kind}')
-        
-        if self.list_data is None:
-            raise Exception(f'list_data is not defined')
-
-        if self.list_data.is_loose():
-            return True
-
-        # Inspect each list item
-        for item in self.children:
-            if not isinstance(item, HasChildren):
-                continue
-            block_children: List[AstNode] = [c for c in item.children if not isinstance(c, List)]
-
-            if len(block_children) > 1:
-                return True
-
-        return False
-
-    def set_checkbox(self, checked: bool):
-        if not self.is_list_item:
-            logger.warning(f'Checkbox status could only be set on a list item frame: current is {self.kind}')
-            return
-
-        self.checkbox = CheckboxStatus.CHECKED if checked else CheckboxStatus.UNCHECKED
-
-    def merge_row_aligns(self, aligns: List[Alignment]):
-        """Merge spearator alignment when a separator row is finished."""
-        self.row_aligns = aligns
-        last_child = self.last_child
-        if not last_child:
-            return
-
-        # No row node added yet.
-        if not isinstance(last_child, Row):
-            return
-
-        # Current frame should be a table,
-        # with rows as children.
-        # last child is the last row processed.
-        # When reaching here, it indicates there are
-        # data rows before separator rows.
-        # | cell | cell |
-        # | ---- | ---- |
-        # Rows before a separator is row is regarded as head.
-        last_child.head = True
-
-        n = len(aligns)
-        # Transfer alignment to each cell.
-        for i, cell in enumerate(last_child.children):
-            align = aligns[i] if i < n else Alignment.DEFAULT
-            cell.head = True
-            cell.align = align
-
-    def propagate_aligns_to(self, cells: List[Cell]):
-        """Porpagate alignment to the cells when building a row node."""
-        if self.row_aligns is None:
-            n = 0
-        else:
-            n = len(self.row_aligns)
-
-        for i, cell in enumerate(cells):
-            cell.align = self.row_aligns[i] if self.row_aligns and i < n else Alignment.DEFAULT
-
-        return cells
-
-    def push_row_align(self, align: Alignment):
-        if self.row_aligns is None:
-            self.row_aligns = []
-
-        self.row_aligns.append(align)
-
-
-    def set_ref_key(self, key: str):
-        self.ref_def_data = RefDefData(
-            key=key,
-            value='',
-        )
-
-    def set_ref_val(self, val: str):
-        if self.ref_def_data is None:
-            # TODO: warn?
-            return
-
-        self.ref_def_data.value += val
-      
 
     def pop_inline_children(self) -> List[InlineNode]:
         """专门提取 Inline 节点，逻辑上断言或过滤"""
@@ -318,5 +118,171 @@ class Frame:
     def pop_cell_children(self) -> List[Cell]:
         return cast(List[Cell], self.children)
 
+    def pop_row_children(self) -> List[Row]:
+        return cast(List[Row], self.children)
+
     def pop_children_of_type(self, node_type: Type[N]) -> List[N]:
         return [c for c in self.children if isinstance(c, node_type)]
+
+@dataclass(slots=True)
+class HeadingFrame(Frame):
+    level: int = 0
+
+@dataclass(slots=True)
+class SectionFrame(Frame):
+    heading_level: int = 0
+
+@dataclass(slots=True)
+class DivFrame(Frame):
+    name: str = ''
+
+    @property
+    def is_figure(self) -> bool:
+        return self.name == 'figure'
+
+@dataclass(slots=True)
+class CodeBlockFrame(Frame):
+    # raw foramt or code lang
+    format: str | None = None
+    lang: str | None = None
+
+@dataclass(slots=True)
+class FootnoteFrame(Frame):
+    label: str = ''
+
+@dataclass(slots=True)
+class ListFrame(Frame):
+    style: BaseListStyle | None = None
+    first_marker: str = ''
+    has_internal_blank_line: bool = False
+    item_has_blankline: bool = False
+
+    def bubble_item_bankline(self):
+        self.item_has_blankline = True
+
+    def set_blankline(self):
+        self.has_internal_blank_line = True
+
+    def is_loose(self) -> bool:
+        if (
+            self.has_internal_blank_line
+            or self.item_has_blankline
+        ):
+            return True
+
+        # Inspect each list item
+        for item in self.children:
+            if not isinstance(item, HasChildren):
+                continue
+            block_children: List[AstNode] = [
+                c 
+                for c in item.children 
+                if not isinstance(c, List)
+            ]
+
+            if len(block_children) > 1:
+                return True
+
+        return False
+
+    def intersect(
+        self,
+        style: BaseListStyle,
+        marker: str
+    ):
+        # narrow styles
+        # Update list styles with latest list item style
+        # If a later item has fewer styles, use it.
+        # For example, if a list item starts with 'i.', it might be
+        # roman numeral or alpha letter.
+        # However, if later items starts with 'j.', we know its alpha.
+        if self.style is None:
+            self.style = style
+        else:
+            self.style.intersect(style)
+
+        if not self.first_marker:
+            self.first_marker = marker
+
+@dataclass(slots=True)
+class ListItemFrame(Frame):
+    has_blank_line: bool = False
+    is_definition: bool = False
+    checkbox: CheckboxStatus | None = None # TaskListItem
+
+    def set_checkbox(self, checked: bool):
+        self.checkbox = CheckboxStatus.CHECKED if checked else CheckboxStatus.UNCHECKED
+
+
+    def set_blankline(self):
+        """When a blankline is seen inside list item"""
+        self.has_blank_line = True
+
+@dataclass(slots=True)
+class ReferenceDefintionFrame(Frame):
+    key: str = ''
+    value: str = ''
+
+    def set_key(self, key: str):
+        self.key = key
+
+    def set_val(self, val: str):
+        if not self.key:
+            return
+
+        self.value += val
+
+@dataclass(slots=True)
+class RowFrame(Frame):
+    # Table separator is nested within a row.
+    # When a cell is a separator, it should pass the alignment
+    # information to its containing row.
+    # This field and children field is mututally exclusive.
+    cell_aligns: List[Alignment] = field(default_factory=list)
+
+    def add_alignment(self, align: Alignment):
+        self.cell_aligns.append(align)
+
+@dataclass(slots=True)
+class TableFrame(Frame):
+    """
+    TableFrame
+        Row
+            Cell
+            Cell
+        Row
+            Alignment
+            Alignment
+        Row
+            Cell
+            Cell
+    """
+    aligns: List[Alignment] = field(default_factory=list)
+
+    def bubble_aligns(self, aligns: List[Alignment]):
+        """Merge spearator alignment when a separator row is finished."""
+        self.aligns = aligns
+        prev_row = self.last_child
+
+        # No row node added yet.
+        if not isinstance(prev_row, Row):
+            return
+
+        # last child is the last row processed.
+        # When reaching here, it indicates there are
+        # data rows before separator rows.
+        # | cell | cell |
+        # | ---- | ---- |
+        # Rows before a separator is row is regarded as head.
+        prev_row.head = True
+        self.propagate_aligns(prev_row.children, True)
+
+    def propagate_aligns(self, cells: Sequence[Cell], is_head: bool = False):
+        n = len(self.aligns)
+
+        for i, cell in enumerate(cells):
+            cell.align = self.aligns[i] if i < n else Alignment.DEFAULT
+            if is_head:
+                cell.head = True
+
+        return cells
