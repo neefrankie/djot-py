@@ -8,11 +8,13 @@ from djot.event import (
 )
 from djot.ast import (
     Doc,
+    Section,
 )
 from djot.logger import logger
 
 from .frame import (
     Frame,
+    SectionFrame,
 )
 from .state import (
     DocumentContext,
@@ -110,14 +112,8 @@ handlers: List[Handler] = [
 ]
 
 class ASTBuilder:
-    def __init__(self, src: str, events: Iterator[Event], source_location: bool = False):
-        self.events = events
-
-        self.ctx = DocumentContext(
-            src,
-            source_location=source_location
-        )
-        self.state = BuildingState()
+    def __init__(self, source_location: bool = False):
+        self.source_location = source_location
 
         self.handle_default = DefaultInlineHandler()
         self.handle_attr = AttrLeafHandler()
@@ -131,45 +127,76 @@ class ASTBuilder:
         self.handlers[handler.event_kind] = handler
 
 
-    def build(self):
+    def build(self, src: str, events: Iterator[Event]):
+        ctx = DocumentContext(
+            src,
+            source_location=self.source_location
+        )
+        state = BuildingState()
+
         root_frame = Frame(
             kind=BlockContainer.DOC,
             start_pos=0,
             children=[],
         )
-        self.state.push_frame(root_frame)
+        state.push_frame(root_frame)
 
-        # last_pos = 0
-        for event in self.events:
+        for event in events:
             logger.debug(f"🚗 Dispatch event: {event}")
-            self._dispatch_event(event)
-            logger.debug(f"🍐 Frame stack: {len(self.state.stack)}, nodes: {len(self.state.stack[0].children)}")
-            # last_pos = event.endpos
 
-        # last_loc = self.ctx.calc_loc(last_pos)
+            self._dispatch_event(state, ctx, event)
+
+            logger.debug(f"🍐 Frame stack: {len(state.stack)}, nodes: {len(state.stack[0].children)}")
+
+        # close any open sections.
+        pframe = state.top_frame
+        while pframe:
+            if not isinstance(pframe, SectionFrame):
+                break
+            if pframe.heading_level <= 0:
+                break
+            state.pop_frame()
+            state.add_child_to_tip(
+                Section(
+                    attributes=pframe.attributes.build(),
+                    auto_attributes=pframe.auto_attributes.build(),
+                    pos=ctx.calc_section_pos(pframe),
+                    children=pframe.pop_block_children(),
+                )
+            )
+            pframe = state.top_frame
 
         doc = Doc(
+            references=state.references.copy(),
+            auto_references=state.auto_references.copy(),
+            footnotes=state.footnotes.copy(),
             children=root_frame.pop_block_children(),
-            references=self.state.references.copy(),
-            footnotes=self.state.footnotes.copy(),
         )
 
+        if not root_frame.auto_attributes.is_empty:
+            doc.auto_attributes = root_frame.auto_attributes.build()
+        
         if not root_frame.attributes.is_empty:
             doc.attributes = root_frame.attributes.build()
 
         return doc
 
-    def _dispatch_event(self, event: Event):
+    def _dispatch_event(
+        self, 
+        state: BuildingState, 
+        ctx: DocumentContext, 
+        event: Event
+    ):
 
         if event.kind in AttrKind:
-            self.handle_attr(self.state, self.ctx, event)
+            self.handle_attr(state, ctx, event)
             return
         
         if event.kind in self.handlers:
             handler = self.handlers[event.kind]
             logger.debug(f"🔧 Dispatch handler: {handler.__class__.__name__}")
-            handler(self.state, self.ctx, event)
+            handler(state, ctx, event)
         else:
             logger.debug(f"🌥️ Dispatch handler: default")
-            self.handle_default(self.state, self.ctx, event)
+            self.handle_default(state, ctx, event)
 
