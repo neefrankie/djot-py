@@ -1,3 +1,7 @@
+import re
+import string
+from typing import Final
+
 # In Python, str.isalnum() includes isalpha(), isdecimal(), isdigit().
 # They are not exactly identifical to regex defined in djot.js:
 # r'[a-zA-Z0-9_:-]'
@@ -6,19 +10,20 @@
 # This actually equals string.ascii_letters + string.digits + '_:-'
 # Here's a strict version of ASCII char set permitted in key, bare value, id/class value.
 # Corresponds to regex r'[a-zA-Z0-9_:-]'
-import string
-from typing import Final
+ASCII_NAME_CHARS: Final = frozenset(string.ascii_letters + string.digits + "_:-")
 
-
-_ASCII_NAME_CHARS: Final = frozenset(string.ascii_letters + string.digits + "_:-")
-
-_ASCII_WHITESPACE = set(' \t\n\r\x0c')
+ASCII_WHITESPACE = ' \t\n\r\x0c'
 
 # Equivalent to JS regex `\w`, or [A-Za-z0-9_]
 WORD_CHARS: Final = frozenset(string.ascii_letters + string.digits + '_')
 
+PATT_WHITESPACE = re.compile(r'[ \t\r\n]+')
+
+def normalize_whitespace(s: str) -> str:
+    return PATT_WHITESPACE.sub(' ', s.strip())
+
 def is_name_char(c: str) -> bool:
-    return c in _ASCII_NAME_CHARS
+    return c in ASCII_NAME_CHARS
 
 def is_word_char_at_end(s: str) -> bool:
     return len(s) > 0 and s[-1] in WORD_CHARS
@@ -43,7 +48,7 @@ def is_ascii_whitespace(c: str) -> bool:
     Implement Rust char::is_ascii_whitespace()
     Matches: space, tab, linefeed, carriage return and formfeed.
     """
-    return c in _ASCII_WHITESPACE
+    return c in ASCII_WHITESPACE
 
 def is_lower_alpha(c: str) -> bool:
     return 'a' <= c <= 'z'

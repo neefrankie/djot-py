@@ -108,7 +108,11 @@ class SourceMap:
 
         previous_line_start = self.line_starts[line_idx-1]
         col = pos - previous_line_start
-        return SourceLoc(line=line_idx, col=col, offset=pos)
+        return SourceLoc(
+            line=line_idx,
+            col=col,
+            offset=pos
+        )
 
     def calc_pos(self, start: int, end: int):
         start_loc = self.get_source_loc(start)
