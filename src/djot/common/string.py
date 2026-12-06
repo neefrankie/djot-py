@@ -22,6 +22,12 @@ PATT_WHITESPACE = re.compile(r'[ \t\r\n]+')
 def normalize_whitespace(s: str) -> str:
     return PATT_WHITESPACE.sub(' ', s.strip())
 
+def newline_to_space(s: str) -> str:
+    return s.replace('\r', ' ').replace('\n', ' ')
+
+def drop_newline(s: str) -> str:
+    return s.replace('\r', '').replace('\n', '')
+
 def is_name_char(c: str) -> bool:
     return c in ASCII_NAME_CHARS
 

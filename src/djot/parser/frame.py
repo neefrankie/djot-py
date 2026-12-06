@@ -3,7 +3,8 @@ from typing import List, Optional, Sequence, Type, TypeVar, cast
 
 from djot.common import (
     Alignment,
-    BaseListStyle
+    BaseListStyle,
+    AttrBuilder
 )
 from djot.event import (
     EventKind,
@@ -21,8 +22,6 @@ from djot.ast import (
     Cell,
     get_string_content,
 )
-
-from .attr import AttrBuilder
 
 N = TypeVar("N", bound=AstNode)
 
@@ -78,7 +77,7 @@ class Frame:
         return self.attributes.get('id')
 
     def set_auto_id(self, val: str):
-        self.auto_attributes.set_id(val)
+        self.auto_attributes['id'] = val
 
     def cache_text(self, text: str):
         if self.text_buffer is None:
