@@ -54,10 +54,10 @@ class HeadingHandler(Handler):
                 heading_level=heading_frame.level,
             )
             if 'id' in heading_frame.auto_attributes:
-                heading_frame.auto_attributes.transfer_to(section_frame.auto_attributes)
+                heading_frame.auto_attributes.transfer(section_frame.auto_attributes)
 
             if 'id' in heading_frame.attributes:
-                heading_frame.attributes.transfer_to(section_frame.attributes)
+                heading_frame.attributes.transfer(section_frame.attributes)
 
             state.push_frame(section_frame)
 

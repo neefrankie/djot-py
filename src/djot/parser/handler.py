@@ -31,7 +31,7 @@ class BaseHandler(ABC):
             if not state.block_attributes.is_empty:
                 logger.debug(f'🚌 Transfering block attributes to {frame.kind}')
                 # Block atttributes should be transfered to the block followed.
-                state.block_attributes.transfer_to(frame.attributes)
+                state.block_attributes.transfer(frame.attributes)
 
             state.push_frame(frame)
         elif event.action == Action.EXIT:

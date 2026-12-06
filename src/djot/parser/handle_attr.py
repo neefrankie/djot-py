@@ -103,7 +103,7 @@ class InlineAttrHandler(Handler):
             last_node.attributes = {}
 
         if not isinstance(last_node, Str):
-            frame.attributes.transfer_to(last_node.attributes)
+            frame.attributes.deliver(last_node.attributes)
             return None
         
         if not last_node.text or last_node.text[-1].isspace():
@@ -112,13 +112,13 @@ class InlineAttrHandler(Handler):
 
         new_node = split_at_last_space(last_node)
         if not new_node:
-            frame.attributes.transfer_to(last_node.attributes)
+            frame.attributes.deliver(last_node.attributes)
             return None
 
         if new_node.attributes is None:
             new_node.attributes = {}
         
-        frame.attributes.transfer_to(new_node.attributes)
+        frame.attributes.deliver(new_node.attributes)
 
         return new_node
 
@@ -145,7 +145,7 @@ class BlockAttrHandler(Handler):
             state.unique_identifiers.add(id_)
 
         logger.debug(f'🚌 Transfering attributes to global state')
-        frame.attributes.transfer_to(state.block_attributes)
+        frame.attributes.transfer(state.block_attributes)
 
         return None
 
@@ -157,9 +157,9 @@ class AttrLeafHandler:
 
         match event.kind:
             case AttrKind.CLASS:
-                frame.attributes.add_class(text)
+                frame.attributes['class'] = text
             case AttrKind.ID:
-                frame.attributes.set_id(text)
+                frame.attributes['id'] = text
             case AttrKind.KEY:
                 frame.attributes.set_key(text)
             case AttrKind.VALUE:
