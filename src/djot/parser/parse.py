@@ -1,5 +1,6 @@
 from dataclasses import fields, is_dataclass
 from typing import List, Set
+import json
 
 from djot.ast import (
     HasChildren,
@@ -20,8 +21,6 @@ OMIT_FIELDS: Set[str] = {
     'auto_references',
     'footnotes',
 }
-
-import json
 
 def stringify(x: object) -> str:
     # 转为 JSON 字符串
@@ -85,9 +84,5 @@ def render_ast(doc: Doc) -> str:
 
 def parse(input_: str, source_positions: bool = False) -> Doc:
     parser = EventParser(input_)
-    builder = ASTBuilder(
-        parser.source_text,
-        parser.parse(),
-        source_positions,
-    )
-    return builder.build()
+    builder = ASTBuilder(source_positions)
+    return builder.build(parser.source_text, parser.parse())
