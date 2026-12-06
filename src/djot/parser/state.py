@@ -101,7 +101,7 @@ class BuildingState:
     auto_references: Dict[str, Reference] = field(default_factory=dict)
     footnotes: Dict[str, Footnote] = field(default_factory=dict)
 
-    uniqiue_identifiers: UniqiueIdentifierGenerator = field(default_factory=UniqiueIdentifierGenerator)
+    unique_identifiers: UniqiueIdentifierGenerator = field(default_factory=UniqiueIdentifierGenerator)
 
     @property
     def top_frame(self) -> Frame:
@@ -125,18 +125,22 @@ class BuildingState:
 
     def close_previous_section(
         self,
-        last_frame: HeadingFrame, 
+        heading_frame: HeadingFrame, 
         ctx: DocumentContext
-    ):
+    ) -> bool:
         if not self.stack:
-            return
+            return False
+        
         pframe = self.top_frame
 
+        # If heading is nested within other blocks,
+        # no section is created.
         if not isinstance(pframe, SectionFrame):
-            return
+            return False
 
+        
         while (
-            pframe.heading_level >= last_frame.level
+            pframe.heading_level >= heading_frame.level
         ):
             pframe = self.stack.pop()
             self.add_child_to_tip(
@@ -150,15 +154,7 @@ class BuildingState:
             if not isinstance(pframe, SectionFrame):
                 break
 
-        self.stack.append(
-            SectionFrame(
-                kind=last_frame.kind,
-                start_pos=last_frame.start_pos,
-                attributes=last_frame.attributes,
-                auto_attributes=last_frame.auto_attributes,
-                heading_level=last_frame.level,
-            )
-        )
+        return True
 
     def push_frame(self, frame: Frame):
         self.stack.append(frame)
