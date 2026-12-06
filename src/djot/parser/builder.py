@@ -134,10 +134,8 @@ class ASTBuilder:
         )
         state = BuildingState()
 
-        root_frame = Frame(
-            kind=BlockContainer.DOC,
+        root_frame = SectionFrame(
             start_pos=0,
-            children=[],
         )
         state.push_frame(root_frame)
 
