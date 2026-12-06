@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict
 
 from .base import (
@@ -31,9 +31,9 @@ class Reference(AstNode):
     
 @dataclass(kw_only=True)
 class Doc(HasChildren[BlockNode]):
-    references: Dict[str, Reference]
-    auto_references: Dict[str, Reference]
-    footnotes: Dict[str, Footnote]
+    references: Dict[str, Reference] = field(default_factory=dict)
+    auto_references: Dict[str, Reference] = field(default_factory=dict)
+    footnotes: Dict[str, Footnote] = field(default_factory=dict)
 
     @property
     def tag(self) -> str:
