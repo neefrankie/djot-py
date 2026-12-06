@@ -388,8 +388,8 @@ class TestEventParser(unittest.TestCase):
         self.assertEqual(actual, expected)
 
     def test_fenced_div(self):
-        text = ":::: foo \nhello\n\nhi\n::::"
-        #       0123456789 012345 6 789 0123
+        text = ":::: foo \nhello\n\nhi\n::::\nafter"
+        #       0123456789 012345 6 789 01234 56789
         parser = EventParser(text)
         actual = list(parser.parse())
 
@@ -405,8 +405,12 @@ class TestEventParser(unittest.TestCase):
             Event.exit(Range(19, 19), BlockContainer.PARA),
             Event.exit(Range(20, 23), BlockContainer.DIV),
             # Event.blankline(24, 24),
+            Event.enter(Range(25, 25), BlockContainer.PARA),
+            Event.str(25, 29),
+            Event.exit(Range(30, 30), BlockContainer.PARA),
         ]
-
+        for e in actual:
+            print(e)
         self.assertEqual(actual, expected)
 
     def test_footnotes(self):
