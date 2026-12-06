@@ -68,11 +68,10 @@ def parse_separator_row(
     span: Range, # | :---:  | :---: |
 ) -> Optional[List[Event]]:
     """
-    TABLE_ROW
-    TABLE_SEPARATOR
-    ...
-    TABLE_SEPARATOR
-    TABLE_ROW
+    +TABLE_ROW
+        TABLE_SEPARATOR
+        ...
+    -TABLE_ROW
     """
     events: List[Event] = [
         Event.enter(
@@ -196,11 +195,11 @@ def parse_data_row(
     span: Range, # | fruit  | price |
 ) -> Optional[List[Event]]:
     """
-    TABLE_ROW
-    TABLE_CELL
-    ...
-    TABLE_CELL
-    TABLE_ROW
+    +TABLE_ROW
+        +TABLE_CELL
+            INLINE
+        -TABLE_CELL
+    -TABLE_ROW
     """
     
     events: List[Event] = [
