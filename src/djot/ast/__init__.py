@@ -90,106 +90,108 @@ C = TypeVar('C')
 R = TypeVar('R')
 
 class Visitor[C, R](ABC):
-    def visit(self, node: AstNode, context: C):
+    def visit(self, node: AstNode, context: C) -> R:
         match node:
             case Doc():
-                self.doc(node, context)
+                return self.doc(node, context)
             case Para():
-                self.para(node, context)
+                return self.para(node, context)
             case Heading():
-                self.heading(node, context)
+                return self.heading(node, context)
             case ThematicBreak():
-                self.thematic_break(node, context)
+                return self.thematic_break(node, context)
             case Section():
-                self.section(node, context)
+                return self.section(node, context)
             case Div():
-                self.div(node, context)
+                return self.div(node, context)
             case Figure():
-                self.figure(node, context)
+                return self.figure(node, context)
             case CodeBlock():
-                self.code_block(node, context)
+                return self.code_block(node, context)
             case RawBlock():
-                self.raw_block(node, context)
+                return self.raw_block(node, context)
             case BlockQuote():
-                self.block_quote(node, context)
+                return self.block_quote(node, context)
             case OrderedList():
-                self.ordered_list(node, context)
+                return self.ordered_list(node, context)
             case BulletList():
-                self.bullet_list(node, context)
+                return self.bullet_list(node, context)
             case TaskList():
-                self.task_list(node, context)
+                return self.task_list(node, context)
             case DefinitionList():
-                self.definition_list(node, context)
+                return self.definition_list(node, context)
             case Table():
-                self.table(node, context)
+                return self.table(node, context)
             case Str():
-                self.str_(node, context)
+                return self.str_(node, context)
             case SoftBreak():
-                self.soft_break(node, context)
+                return self.soft_break(node, context)
             case HardBreak():
-                self.hard_break(node, context)
+                return self.hard_break(node, context)
             case NonBreakingSpace():
-                self.non_breaking_space(node, context)
+                return self.non_breaking_space(node, context)
             case Symb():
-                self.symb(node, context)
+                return self.symb(node, context)
             case Verbatim():
-                self.verbatim(node, context)
+                return self.verbatim(node, context)
             case RawInline():
-                self.raw_inline(node, context)
+                return self.raw_inline(node, context)
             case InlineMath():
-                self.inline_math(node, context)
+                return self.inline_math(node, context)
             case DisplayMath():
-                self.display_math(node, context)
+                return self.display_math(node, context)
             case Url():
-                self.url(node, context)
+                return self.url(node, context)
             case Email():
-                self.email(node, context)
+                return self.email(node, context)
             case FootnoteReference():
-                self.footnote_reference(node, context)
+                return self.footnote_reference(node, context)
             case SmartPunctuation():
-                self.smart_punctuation(node, context)
+                return self.smart_punctuation(node, context)
             case Emph():
-                self.emph(node, context)
+                return self.emph(node, context)
             case Strong():
-                self.strong(node, context)
+                return self.strong(node, context)
             case Link():
-                self.link(node, context)
+                return self.link(node, context)
             case Image():
-                self.image(node, context)
+                return self.image(node, context)
             case Span():
-                self.span(node, context)
+                return self.span(node, context)
             case Superscript():
-                self.superscript(node, context)
+                return self.superscript(node, context)
             case Subscript():
-                self.subscript(node, context)
+                return self.subscript(node, context)
             case Insert():
-                self.insert(node, context)
+                return self.insert(node, context)
             case Delete():
-                self.delete(node, context)
+                return self.delete(node, context)
             case DoubleQuoted():
-                self.double_quoted(node, context)
+                return self.double_quoted(node, context)
             case SingleQuoted():
-                self.single_quoted(node, context)
+                return self.single_quoted(node, context)
             case ListItem():
-                self.list_item(node, context)
+                return self.list_item(node, context)
             case TaskListItem():
-                self.task_list_item(node, context)
+                return self.task_list_item(node, context)
             case DefinitionListItem():
-                self.definition_list_item(node, context)
+                return self.definition_list_item(node, context)
             case Term():
-                self.term(node, context)
+                return self.term(node, context)
             case Definition():
-                self.definition(node, context)
+                return self.definition(node, context)
             case Row():
-                self.row(node, context)
+                return self.row(node, context)
             case Cell():
-                self.cell(node, context)
+                return self.cell(node, context)
             case Caption():
-                self.caption(node, context)
+                return self.caption(node, context)
             case Footnote():
-                self.footnote(node, context)
+                return self.footnote(node, context)
             case Reference():
-                self.reference(node, context)                
+                return self.reference(node, context)
+            case _:
+                return self.fallback(node, context)         
 
 
     @abstractmethod
@@ -390,6 +392,10 @@ class Visitor[C, R](ABC):
 
     @abstractmethod
     def reference(self, node: Reference, context: C) -> R:
+        pass
+
+    @abstractmethod
+    def fallback(self, node: AstNode, context: C) -> R:
         pass
 
 def is_block(node: AstNode):
