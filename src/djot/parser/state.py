@@ -11,6 +11,7 @@ from djot.ast import (
 from djot.common import (
     Pos,
     SourceMap,
+    AttrBuilder
 )
 from djot.event import (
     Event,
@@ -22,7 +23,6 @@ from .frame import (
     HeadingFrame,
     SectionFrame,
 )
-from .attr import AttrBuilder
 from .id import UniqiueIdentifierGenerator
 
 class Mode(Enum):
