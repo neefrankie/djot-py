@@ -131,7 +131,7 @@ class BlockAttrHandler(Handler):
 class AttrLeafHandler:
     
     def __call__(self, state: BuildingState, ctx: DocumentContext, event: Event):
-        frame = state.current_frame
+        frame = state.top_frame
         text = ctx.get_leaf_text(event)
 
         match event.kind:

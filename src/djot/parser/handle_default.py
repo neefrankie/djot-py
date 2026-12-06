@@ -115,7 +115,7 @@ def create_leaf_node(state: BuildingState, ctx: DocumentContext, event: Event) -
                     pos=pos,
                 )
             
-            state.current_frame.cache_text(text)
+            state.top_frame.cache_text(text)
             return None
         case InlineLeaf.SOFT_BREAK:
             # '\n'
@@ -124,12 +124,12 @@ def create_leaf_node(state: BuildingState, ctx: DocumentContext, event: Event) -
                     pos=pos
                 )
             
-            state.current_frame.cache_text('\n')
+            state.top_frame.cache_text('\n')
             return None
         case InlineLeaf.ESCAPE:
             # In other mode, simpl drop the escape char.
             if state.mode == Mode.NORMAL:
-                state.current_frame.cache_text('\\')
+                state.top_frame.cache_text('\\')
 
             return None
 
@@ -140,12 +140,12 @@ def create_leaf_node(state: BuildingState, ctx: DocumentContext, event: Event) -
                     pos=pos
                 )
             
-            state.current_frame.cache_text('\n')
+            state.top_frame.cache_text('\n')
             return None
         case InlineLeaf.NBSP:
             # '\ '
             if state.mode == Mode.VERBATIM:
-                state.current_frame.cache_text('\\ ')
+                state.top_frame.cache_text('\\ ')
                 return None
             
             return NonBreakingSpace(
@@ -160,7 +160,7 @@ def create_leaf_node(state: BuildingState, ctx: DocumentContext, event: Event) -
                     alias=alias,
                 )
             
-            state.current_frame.cache_text(text)
+            state.top_frame.cache_text(text)
             return None
         case InlineLeaf.LEFT_SINGLE_QUOTE:
             return SmartPunctuation(
