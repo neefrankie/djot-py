@@ -16,7 +16,7 @@ from djot.common import (
 )
 
 from .state import BuildingState, DocumentContext
-from .handler import Handler, BaseHandler
+from .handler import Handler
 
 def find_last_whitespace(s: str):
     last_space_idx = -1
@@ -63,6 +63,19 @@ def split_at_last_space(node: Str) -> Str | None:
 
 # InlineContainer.ATTR
 class InlineAttrHandler(Handler):
+    """
+    Attach inline attributes previous inline node.
+
+    [read the manual]{.big .red}
+
+    +SPAN
+    -SPAN
+    +ATTR
+        ID
+        CLASS
+        ...
+    -ATTR
+    """
     @property
     def event_kind(self) -> EventKind:
         return InlineContainer.ATTR
@@ -70,16 +83,20 @@ class InlineAttrHandler(Handler):
     def on_exit(self, state: BuildingState, ctx: DocumentContext, event: Event) -> AstNode | None:
         """Attach inline attributes to last node"""
         frame = state.pop_frame()
+
+        id_ = frame.attributes.get('id')
+        if id_:
+            state.unique_identifiers.add(id_)
+
         pos = ctx.calc_pos(
             frame.start_pos,
             event.endpos
         )
 
-        if not frame.attributes:
-            return None
-
+        # No previous element to attach inline attributes.
         last_node = state.last_node
         if not last_node:
+            logger.warning(f'Ignoring unattached attribute: {pos}')
             return None
 
         if last_node.attributes is None:
@@ -88,7 +105,7 @@ class InlineAttrHandler(Handler):
         if not isinstance(last_node, Str):
             frame.attributes.transfer_to(last_node.attributes)
             return None
-
+        
         if not last_node.text or last_node.text[-1].isspace():
             logger.warning(f'Ignoring unattached attribute: {pos}')
             return None
@@ -122,6 +139,10 @@ class BlockAttrHandler(Handler):
         if frame.attributes.is_empty:
             logger.debug(f'🚌 Cannot transfer attributes to global state: empty')
             return None
+
+        id_ = frame.attributes.get('id')
+        if id_:
+            state.unique_identifiers.add(id_)
 
         logger.debug(f'🚌 Transfering attributes to global state')
         frame.attributes.transfer_to(state.block_attributes)
