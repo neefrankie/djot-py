@@ -24,16 +24,15 @@ class AttrBuilder:
         self._data.clear()
         self._last_attr_key = None
 
-    def get(self, key: str) -> str | None:
+    def get(self, key: str, default: str | None = None) -> str | None:
         """读取属性值：class 特殊连接，其余 key 只取最新值"""
         values = self._data.get(key)
         if not values:
-            return None
+            return default
         
         if key == "class":
             return " ".join(values)
         
-        # 普通属性直接取数组最后一个元素（Last-wins）
         return values[-1]
 
     def items(self) -> Iterator[Tuple[str, str]]:
@@ -45,7 +44,25 @@ class AttrBuilder:
             else:
                 yield k, v_list[-1]
             
+    def __contains__(self, key: str) -> bool:
+        return key in self._data
 
+    def __getitem__(self, key: str) -> str:
+        values = self._data[key]
+        if key == "class":
+            return " ".join(values)
+
+        return values[-1]
+
+    def __setitem__(self, key: str, val: str):
+        match key:
+            case 'id':
+                self._data['id'] = [val]
+            case 'class':
+                self._data['class'].append(val)
+            case _:
+                raise Exception(f'Use set_key/set_value instead')
+    
     def set_id(self, val: str):
         """Override id"""
         self._data['id'] = [val]
