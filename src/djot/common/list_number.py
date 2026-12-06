@@ -47,11 +47,11 @@ def alpha_to_number(s: str) -> int:
     return result
 
 
-def parse_ordered_number(marker: str, style: OrderedListStyle) -> int:
+def parse_ordered_number(marker: str, ordinal: OrdinalKind) -> int:
 
     s = marker.replace('(', '').replace(')', '').replace('.', '')
 
-    match style.ordinals[0]:
+    match ordinal:
         case OrdinalKind.DECIMAL:
             return int(s)
         case OrdinalKind.ALPHA_UPPER | OrdinalKind.ALPHA_LOWER:
