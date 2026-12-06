@@ -10,6 +10,7 @@ type Attributes = Dict[str, str]
 @dataclass(kw_only=True)
 class AstNode(ABC):
     attributes: Attributes | None = None
+    auto_attributes: Attributes | None = None
     pos: Pos | None = None
 
     @property
