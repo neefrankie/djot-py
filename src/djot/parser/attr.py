@@ -67,9 +67,6 @@ class AttrBuilder:
         """Override id"""
         self._data['id'] = [val]
 
-    def has_id(self) -> bool:
-        return 'id' in self._data
-
     def add_class(self, class_name: str) -> None:
         """append class"""
         self._data["class"].append(class_name)
