@@ -2,7 +2,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from itertools import count
 import re
-from typing import Dict, Sequence, Set, Tuple
+from typing import Dict, Sequence, Set
 
 from djot.common import (
     OrdinalKind,
