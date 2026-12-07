@@ -1,44 +1,51 @@
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 import re
-from typing import Callable, List, Sequence
+import string
+from typing import List, Sequence
 
-from djot.common import Alignment
-from djot.common.string import (
-    is_word_char_at_end,
-)
-from djot.common.list_number import (
-    format_number
+from djot.common import (
+    Alignment,
+    format_number,
 )
 
 from djot.ast import (
-    Doc,
     AstNode,
-    HasChildren,
     HasText,
+    HasChildren,
     InlineNode,
     is_block,
     is_inline,
+    Doc,
+    Reference,
+    Footnote,
     Para,
-    ThematicBreak,
     Heading,
+    ThematicBreak,
+    Section,
     Div,
-    BulletList,
-    OrderedList,
-    TaskList,
-    CheckboxStatus,
-    DefinitionList,
-    Term,
-    Definition,
-    Table,
-    Row,
-    BlockQuote,
+    Caption,
+    Figure,
     CodeBlock,
     RawBlock,
-    Footnote,
-    Reference,
+    BlockQuote,
+    ListItem,
+    OrderedList,
+    BulletList,
+    TaskListItem,
+    CheckboxStatus,
+    TaskList,
+    DefinitionListItem,
+    Term,
+    Definition,
+    DefinitionList,
+    Row,
+    Cell,
+    Table,
     Str,
     SoftBreak,
     HardBreak,
+    NonBreakingSpace,
     Symb,
     Verbatim,
     RawInline,
@@ -60,8 +67,24 @@ from djot.ast import (
     Delete,
     DoubleQuoted,
     SingleQuoted,
-    get_string_content
+    get_string_content,
+    Visitor,
 )
+
+PATT_DJOT_PUNCT = re.compile(r"""([~`'"${}\[\]^<>\\*_|]|-(?=-)|!(?=\[)|\.(?=\.))""")
+PATT_LEADING_HASH = re.compile(r'^#')
+
+# Equivalent to JS regex `\w`, or [A-Za-z0-9_]
+WORD_CHARS = frozenset(string.ascii_letters + string.digits + '_')
+
+def escape(s: str, starting_new_block: bool) -> str:
+    # Add \ to djot puntucations.
+    s = PATT_DJOT_PUNCT.sub(r'\\\1', s)
+    # If starting a new block, escape leading #
+    if starting_new_block:
+        s = PATT_LEADING_HASH.sub(r'\\#', s)
+
+    return s
 
 def is_whitespace(node: InlineNode) -> bool:
     return isinstance(node, (SoftBreak, HardBreak))
@@ -110,6 +133,10 @@ def verbatim_delim(node: HasText, minticks: int) -> str:
 
     return '`' * numtick
 
+def is_indent_or_newline(s: str) -> bool:
+    """等价于 JS 中的 /^[ \\r\\n]+$/。"""
+    return bool(s) and all(ch in (" ", "\r", "\n") for ch in s)
+
 @dataclass(slots=True)
 class DjotRenderOptions:
     wrap_width: int = 0
@@ -119,135 +146,181 @@ class DjotRenderOptions:
     >0 means wrap to width, with soft_breaks as spaces.
     """
 
-class DjotRenderer:
-    ESCAPE_PATTERN = re.compile(r"""([~`'"${}\[\]^<>\\*_|]|-(?=-)|!(?=\[)|\.(?=\.))""")
-    HASH_PATTERN = re.compile(r'^#')
+@dataclass(slots=True)
+class DjotLayoutState:
+    # max characters per line. 0 means no wrap.
+    wrap_width: int
 
-    def __init__(
-        self,
-        doc: Doc,
-        options: DjotRenderOptions | None = None
-    ):
-        self.doc = doc
+    # A stack of prefix chars for each new line.
+    # Mostly used on wrapping
+    # Attributes: ' '
+    # Heading: '##... '
+    # Blockquote: '> '
+    # Ordered list: '   '
+    # Bullet list: '   '
+    # Task list: '   '
+    # Definition list: '   '
+    # Caption: '  '
+    # Footenote: '  '
+    # Reference: '  '
+    prefixes: List[str] = field(default_factory=list)
+    prefix_end_col: int = 0
 
-        self.wrap_width = options.wrap_width if options else 0
-        # A stack of prefixes for each new line.
-        self.prefixes: List[str] = []
-        self.buffer: List[str] = []
-        self.start_of_line = True
-        self.end_of_prefix = 0
-        # How many characters are written on the current line
-        self.column = 0
-        self.needs_blankline = False
+    is_line_start: bool = True
+    # How many characters are written on the current line
+    column: int = 0
 
-        self.handlers = {
-            'doc': self.render_doc,
-            'footnote': self.render_footnote,
-        }
+    needs_blankline: bool = False
+    buffer: List[str] = field(default_factory=list)
 
+    def push_prefix(self, s: str):
+        self.prefixes.append(s)
 
-    def escape(self, s: str) -> str:
-        s = self.ESCAPE_PATTERN.sub(r'\\\1', s)
-        if self.column == 0 or self.column == self.end_of_prefix:
-            s = self.HASH_PATTERN.sub(r'\\#', s)
+    def pop_prefix(self):
+        self.prefixes.pop()
 
-        return s
+    def reset_prefixes(self):
+        self.prefixes = []
 
-    def out(self, s: str):
-        self.lit(self.escape(s))
+    def starting_new_block(self) -> bool:
+        return (
+            self.column == 0
+            or self.column == self.prefix_end_col
+        )
 
-    def do_blank_lines(self):
-        if self.needs_blankline:
-            self.cr()
-            self.newline()
-            self.needs_blankline = False
+    def blankline(self, on: bool = True):
+        self.needs_blankline = on
+
+    def advance(self, n: int):
+        self.column += n
+        self.is_line_start = False
 
     def lit(self, s: str):
         self.buffer.append(s)
-        self.column += len(s)
-        self.start_of_line = False
+        self.advance(len(s))
 
-    def blankline(self):
-        self.needs_blankline = True
+    def lit_lines(self, s: str):
+        lns = s.splitlines()
+        if not lns:
+            return
+        
+        if lns[-1] == '':
+            lns.pop()
+        for ln in lns:
+            self.lit(ln)
+            self.cr()
+
+    def out(self, s: str):
+        self.lit(escape(s, self.starting_new_block()))
+
+    def cr(self):
+        # add \n only not at line start
+        if not self.is_line_start:
+            self.newline()
 
     def newline(self):
-        if self.end_of_prefix == self.column:
-            # remove spaces after prefix
-            i = len(self.buffer)
-            while i > 0:
-                s = self.buffer[i - 1]
-                if not s.endswith(' ') and len(s) > 0:
-                    break
-                # ends with space or empty string.
-                s = s.rstrip(' ')
-                if s:
-                    self.buffer[i - 1] = s
-                    break
-                else:
-                    self.buffer.pop()
-                    i -= 1
+        if self.prefix_end_col == self.column:
+            self._trim_trailing_space()
+        
+        self._add_newline()
 
-        self.end_of_prefix = 0
+    def _trim_trailing_space(self):
+        # remove spaces after prefix
+        while self.buffer:
+            last = self.buffer[-1]
+            if not last:
+                self.buffer.pop()
+                continue
+            if not last.endswith(' '):
+                break
+            
+            trimmed = last.rstrip(' ')
+            if trimmed:
+                self.buffer[-1] = last
+                break
+            
+            self.buffer.pop()
+
+    def _add_newline(self):
+        self.prefix_end_col = 0
         self.column = 0
         self.buffer.append('\n')
 
-        # Prefix at the front of new line.
-        # For example, some elements requires
-        # indentation.
+        # Add any prefix to the new line.
+        # For example, when inside a blockquote,
+        # newline is not absolutely blank.
+        # Each newline if prefixed by >
+        # It should looks like:
+        # 
+        # \n
+        # >
         if self.prefixes:
-            for s in self.prefixes:
-                self.buffer.append(s)
-                self.column += len(s)
-            self.end_of_prefix = self.column
+            for last in self.prefixes:
+                self.buffer.append(last)
+                self.column += len(last)
+            self.prefix_end_col = self.column
 
-        self.start_of_line = True
+        self.is_line_start = True
 
-    def cr(self):
-        if not self.start_of_line:
-            self.newline()
+    def do_blank_lines(self):
+        # This method is called before rendering a node
+        if self.needs_blankline:
+            self.cr() # add \n if not at line start, and any prefix to newline
+            self.newline() # add \n again and any prefix to next line.
+            self.needs_blankline = False
 
     def wrap(self):
-        if self.wrap_width <= 0:
+        if not self._can_wrap():
             return
 
-        idx = len(self.buffer) - 1
-        if (
-            not self.start_of_line
-            and len(self.buffer) > 0
+        break_idx = self._find_wrap_index()
+        if break_idx is None:
+            return
+
+        self._move_tail_to_next_line(break_idx)
+
+    def _can_wrap(self):
+        return (
+            self.wrap_width > 0
+            and not self.is_line_start
+            and bool(self.buffer)
             and self.column > self.wrap_width
-        ):
-            # Try to find a space to wrap
-            # only when we are in the middle of a line.
-            # and current column exceeds wrap_width.
-            last_buff = ''
-            while idx > 0:
-                last_buff = self.buffer[idx]
-                if last_buff == ' ': # wrap at space.
-                    break
-                elif not last_buff.strip():
-                    return
-                idx -= 1
-            if idx < 0:
-                return
+        )
 
-        # If we actually found a space,
-        # try to insert a newline at idx.
-        if idx < len(self.buffer) - 1:
-            execess_on_line = self.buffer[idx + 1:]
-            if self.buffer[-1] == ' ':
-                self.buffer.pop()
+    def _find_wrap_index(self) -> int | None:
+        last_idx = len(self.buffer) - 1
+        for idx in range(last_idx, -1, -1):
+            chunk = self.buffer[idx]
+            if chunk == ' ':
+                # 只有在空格之后确实还有内容时，才需要把尾部搬到下一行
+                return idx if idx < last_idx else None
 
-            # Insert a newline somewhere between
-            # two segments
-            self.newline()
-            # Newline inserted, so turn we are at the start of a line.
-            self.start_of_line = True
+            if is_indent_or_newline(chunk):
+                return None
 
-            for line in execess_on_line:
-                self.buffer.append(line)
-                self.column += len(line)
-                # When there are content in a line, we are not at the start of a line.
-                self.start_of_line = False
+        return None
+
+    def _move_tail_to_next_line(self, break_idx: int) -> None:
+        """将 break_idx 之后的片段移到下一行，并吞掉行末的断点空格。"""
+        excess_on_line = self.buffer[break_idx + 1 :]
+        del self.buffer[break_idx + 1 :]
+
+        if self.buffer and self.buffer[-1] == " ":
+            self.buffer.pop()
+
+        self.newline()
+        self.is_line_start = True
+        for chunk in excess_on_line:
+            self.lit(chunk)
+
+    @contextmanager
+    def no_wrap(self):
+        old_wrap_width = self.wrap_width
+        self.wrap_width = -1
+        try:
+            yield
+        finally:
+            self.wrap_width = old_wrap_width
 
     def space(self):
         self.wrap()
@@ -259,291 +332,242 @@ class DjotRenderer:
         else:
             self.space()
 
-    def needs_braces(self, node: HasChildren[InlineNode]) -> bool:
+    def is_trailing_word(self) -> bool:
+        if not self.buffer:
+            return False
+        
+        s = self.buffer[-1]
+        return len(s) > 0 and s[-1] in WORD_CHARS
+    
+
+
+class DjotRenderer(Visitor[DjotLayoutState, None]):
+    
+
+    def __init__(
+        self,
+        options: DjotRenderOptions | None = None
+    ):
+        self.options = options or DjotRenderOptions()
+
+    def _needs_braces(self, node: HasChildren[InlineNode], ctx: DjotLayoutState) -> bool:
         return (
             begins_with_whitespace(node)
             or ends_with_whitespace(node)
-            or (
-                len(self.buffer) > 0
-                and is_word_char_at_end(self.buffer[-1])
-            )
+            or ctx.is_trailing_word()
         )
 
-    def no_wrap(self, action: Callable[[], None]):
-        old_wrap_width = self.wrap_width
-        self.wrap_width = -1
-        action()
-        self.wrap_width = old_wrap_width
-
-    def inline_container(
-        self,
-        node: HasChildren[InlineNode],
-        delim: str,
-        needs_braces: bool | None = None
-    ):
-        needs_braces = needs_braces or self.needs_braces(node)
-        if needs_braces:
-            self.lit('{')
-        self.lit(delim)
-        self.render_children(node.children)
-        self.lit(delim)
-        if needs_braces:
-            self.lit('}')
-
-    def lit_lines(self, s: str):
-        lns = s.splitlines()
-        if lns[-1] == '':
-            lns.pop()
-        for ln in lns:
-            self.lit(ln)
-            self.cr()
-
-    def verbatim_node(self, node: HasText):
-        ticks = verbatim_delim(node, 1)
-        self.lit(ticks)
-        if node.text.startswith('`'):
-            self.lit(' ')
-        self.lit(node.text)
-        if node.text.endswith('`'):
-            self.lit(' ')
-        self.lit(ticks)
-
-    def render_children(self, children: Sequence[AstNode]):
-        for child in children:
-            self.render_node(child)
-
-        if children and not is_block(children[0]):
-            self.wrap()
-
-    def render_node(self, node: AstNode):
-        self.do_blank_lines()
-        handler = self.handlers.get(node.tag, None)
-        if handler:
-            if (node.attributes and is_block(node)):
-                self.render_attributes(node)
-                self.cr()
-
-            handler(node)
-
-            if (node.attributes and is_inline(node)):
-                self.render_attributes(node)
-
-        else:
-            raise Exception(f'No renderer defined  for node type {node.tag}')
-
-        match node:
-            case Doc():
-                self.render_doc(node)
-            case Footnote():
-                self.render_footnote(node)
-            case Reference():
-                self.render_reference(node)
-            case Para():
-                self.render_para(node)
-            case ThematicBreak():
-                self.render_thematic_break()
-            case Div():
-                self.render_div(node)
-            case Heading():
-                self.render_heading(node)
-            case BlockQuote():
-                self.render_block_quote(node)
-            case CodeBlock():
-                self.render_code_block(node)
-            case RawBlock():
-                self.render_raw_block(node)
-            case DefinitionList():
-                self.render_definition_list(node)
-            case OrderedList():
-                self.render_ordered_list(node)
-            case BulletList():
-                self.render_bullet_list(node)
-            case TaskList():
-                self.render_task_list(node)
-            case Term():
-                self.render_term(node)
-            case Definition():
-                self.render_definition(node)
-            case Table():
-                self.render_table(node)
-            case Str():
-                self.render_str(node)
-            case FootnoteReference():
-                self.render_footnote_reference(node)
-            case Symb():
-                self.render_symb(node)
-            case Email():
-                self.render_email(node)
-            case Url():
-                self.render_url(node)
-            case Span():
-                self.render_span(node)
-            case Link():
-                self.render_link(node)
-            case Image():
-                self.render_image(node)
-            case RawInline():
-                self.render_raw_inline(node)
-            case Verbatim():
-                self.render_verbatim(node)
-            case InlineMath():
-                self.render_inline_math(node)
-            case DisplayMath():
-                self.render_display_math(node)
-
-    def render_attributes(self, node: AstNode):
+    def _render_attributes(self, node: AstNode, ctx: DjotLayoutState):
         if not node .attributes:
             return
 
         attr = node.attributes
 
-        self.lit('{')
+        ctx.lit('{')
 
         is_first = True
 
+        # If block attributes needs to wrap,
+        # it should have a space at line start.
         if is_block(node):
-            self.prefixes.append(' ')
+            ctx.push_prefix(' ')
 
-        for k, v in attr.items():
+        for key, val in attr.items():
             if not is_first:
-                self.space()
+                ctx.space()
 
-            match k:
+            match key:
                 case 'id':
-                    self.lit('#')
-                    self.lit(v)
+                    ctx.lit('#')
+                    ctx.lit(val)
                 case 'class':
-                    classes = v.split()
-                    for i, cls in enumerate(classes):
+                    classes = val.split()
+                    for i, v in enumerate(classes):
                         if i > 0:
-                            self.space()
-                        self.lit('.')
-                        self.lit(cls)
+                            ctx.space()
+                        ctx.lit('.')
+                        ctx.lit(v)
                 case _:
-                    self.lit(k)
-                    self.lit('="')
-                    self.out(v)
-                    self.lit('"')
+                    ctx.lit(key)
+                    ctx.lit('="')
+                    ctx.out(val)
+                    ctx.lit('"')
 
             is_first = False
 
         if is_block(node):
-            self.prefixes.pop()
+            ctx.pop_prefix()
 
-        self.lit('}')
+        ctx.lit('}')
 
-    def render(self) -> str:
-        self.render_node(self.doc)
-        return ''.join(self.buffer)
+    def _render_verbatim_node(self, node: HasText, ctx: DjotLayoutState):
+        ticks = verbatim_delim(node, 1)
+        ctx.lit(ticks)
+        if node.text.startswith('`'):
+            ctx.lit(' ')
+        ctx.lit(node.text)
+        if node.text.endswith('`'):
+            ctx.lit(' ')
+        ctx.lit(ticks)
 
+    def _render_inline_container(
+        self,
+        node: HasChildren[InlineNode],
+        context: DjotLayoutState,
+        delim: str,
+        needs_braces: bool | None = None
+    ):
+        needs_braces = needs_braces or self._needs_braces(node, context)
+        if needs_braces:
+            context.lit('{')
+        
+        context.lit(delim)
+        self.render_children(node.children, context)
+        context.lit(delim)
+        
+        if needs_braces:
+            context.lit('}')
 
-    def render_doc(self, node: Doc):
-        self.render_children(node.children)
-        self.prefixes = []
-        self.cr()
-        has_references = len(node.references) > 0
-        if has_references:
-            self.cr()
-            self.newline()
+    def _render_separator(self, head_row: Row, ctx: DjotLayoutState):
+        for j, cell in enumerate(head_row.children):
+            if j == 0:
+                ctx.lit('|')
+
+            match cell.align:
+                case Alignment.LEFT:
+                    ctx.lit(':--')
+                case Alignment.RIGHT:
+                    ctx.lit('--:')
+                case Alignment.CENTER:
+                    ctx.lit(':--:')
+                case _:
+                    ctx.lit('---')
+
+            ctx.lit('|')
+
+        ctx.cr()
+
+    def render(self, doc: Doc) -> str:
+        ctx = DjotLayoutState(wrap_width=self.options.wrap_width)
+        self.render_node(doc, ctx)
+        return ''.join(ctx.buffer)
+
+    def render_children[T: AstNode](self, children: Sequence[T], ctx: DjotLayoutState):
+        for child in children:
+            self.render_node(child, ctx)
+
+        # try wrap inline content
+        if children and not is_block(children[0]):
+            ctx.wrap()
+
+    def render_node(self, node: AstNode, ctx: DjotLayoutState):
+        ctx.do_blank_lines()
+
+        if node.attributes and is_block(node):
+            self._render_attributes(node, ctx)
+            ctx.cr()
+
+        self.visit(node, ctx)
+
+        if node.attributes and is_inline(node):
+            self._render_attributes(node, ctx)
+
+    def fallback(self, node: AstNode, context: DjotLayoutState) -> None:
+        raise Exception(f'No renderer defined  for node type {node.tag}')
+
+    def doc(self, node: Doc, context: DjotLayoutState) -> None:
+        self.render_children(node.children, context)
+        
+        context.reset_prefixes()
+        context.cr()
+
+        if node.references:
+            context.cr()
+            context.newline()
 
         for ref in node.references.values():
-            self.render_node(ref)
+            self.render_node(ref, context)
 
-        has_footnotes = len(node.footnotes) > 0
+        if node.footnotes:
+            context.cr()
+            context.newline()
+
         for footnote in node.footnotes.values():
-            self.render_node(footnote)
+            self.render_node(footnote, context)
 
-        self.prefixes = []
-        self.cr()
+        context.reset_prefixes()
+        context.cr()
 
-    def render_footnote(self, node: Footnote):
-        self.lit('[^' + node.label + ']: ')
-        self.space()
-        self.needs_blankline = False
-        self.prefixes.append(' ')
-        self.render_children(node.children)
-        self.prefixes.pop()
-        self.blankline()
+    def para(self, node: Para, context: DjotLayoutState) -> None:
+        self.render_children(node.children, context)
+        context.blankline()
 
-    def render_reference(self, node: Reference):
-        self.lit('[')
-        self.lit(node.label)
-        self.lit(']:')
-        self.prefixes.append('  ')
-        self.space()
-        self.lit(node.destination)
-        self.wrap()
-        self.prefixes.pop()
-        self.blankline()
-
-    def render_para(self, node: Para):
-        self.render_children(node.children)
-        self.blankline()
-
-    def render_thematic_break(self):
-        self.lit('* * * * *')
-        self.blankline()
-
-    def render_div(self, node: Div):
-        self.lit(':::') # TODO: I want to keep a 'name' field.
-        if node.name:
-            self.lit(' ' + node.name)
-        self.cr()
-        self.render_children(node.children)
-        self.cr()
-        self.lit(':::')
-        self.blankline()
-
-    def render_heading(self, node: Heading):
+    def heading(self, node: Heading, context: DjotLayoutState) -> None:
         hashes = '#' * node.level
-        self.lit(hashes + ' ')
-        self.prefixes.append(hashes + ' ')
-        self.render_children(node.children)
-        self.prefixes.pop()
-        self.blankline()
+        context.lit(hashes + ' ')
+        context.push_prefix(hashes + ' ')
+        self.render_children(node.children, context)
+        context.pop_prefix()
+        context.blankline()
 
-    def render_block_quote(self, node: BlockQuote):
-        self.prefixes.append('> ')
-        self.lit('> ')
-        self.render_children(node.children)
-        self.prefixes.pop()
-        self.blankline()
+    def thematic_break(self, node: ThematicBreak, context: DjotLayoutState) -> None:
+        context.lit('* * * * *')
+        context.blankline()
 
-    def render_code_block(self, node: CodeBlock):
+    def section(self, node: Section, context: DjotLayoutState) -> None:
+        return None
+
+    
+    def div(self, node: Div, context: DjotLayoutState) -> None:
+        context.lit(':::')
+        if node.name:
+            context.lit(' ' + node.name)
+        context.cr()
+        self.render_children(node.children, context)
+        context.cr()
+        context.lit(':::')
+        context.blankline()
+
+    def figure(self, node: Figure, context: DjotLayoutState) -> None:
+        context.lit(':::')
+        context.lit(' figure')
+        context.cr()
+        self.render_children(node.children, context)
+        context.cr()
+        context.lit(':::')
+        context.blankline()
+
+    def code_block(self, node: CodeBlock, context: DjotLayoutState) -> None:
         ticks = verbatim_delim(node, 3)
-        self.lit(ticks)
+        context.lit(ticks)
         if node.lang:
-            self.lit(' ' + node.lang)
+            context.lit(' ' + node.lang)
 
-        self.cr()
-        self.lit_lines(node.text)
-        self.cr()
-        self.lit_lines(ticks)
-        self.blankline()
+        context.cr()
+        context.lit_lines(node.text)
+        context.cr()
+        context.lit(ticks)
+        context.blankline()
 
-    def render_raw_block(self, node: RawBlock):
+    def raw_block(self, node: RawBlock, context: DjotLayoutState) -> None:
         ticks = verbatim_delim(node, 3)
-        self.lit_lines(ticks)
-        self.lit(' =' + node.format)
-        self.cr()
-        self.lit_lines(node.text)
-        self.cr()
-        self.lit(ticks)
-        self.blankline()
+        context.lit_lines(ticks)
+        context.lit(' =' + node.format)
+        context.cr()
+        context.lit_lines(node.text)
+        context.cr()
+        context.lit(ticks)
+        context.blankline()
 
-    def render_definition_list(self, node: DefinitionList):
-        items = node.children
-        for i, item in enumerate(items):
-            if i > 0:
-                self.newline()
-            self.lit(':')
-            self.needs_blankline = False
-            self.space()
-            self.prefixes.append(' ' * 2)
-            self.render_children((item.term, item.definition))
-            self.prefixes.pop()
+    def block_quote(self, node: BlockQuote, context: DjotLayoutState) -> None:
+        context.push_prefix('> ')
+        context.lit('> ')
+        self.render_children(node.children, context)
+        context.pop_prefix()
+        context.blankline()
 
-    def render_ordered_list(self, node: OrderedList):
+
+    def ordered_list(self, node: OrderedList, context: DjotLayoutState) -> None:
         style = node.style
         start = node.start
         items = node.children
@@ -551,244 +575,276 @@ class DjotRenderer:
 
         for i, item in enumerate(items):
             if i > 0:
-                self.cr()
+                context.cr()
                 if loose:
-                    self.newline()
+                    context.newline()
 
             marker = format_number(start + i, style)
-            self.lit(marker)
-            self.needs_blankline = False
-            self.space()
-            self.prefixes.append(' ' * (len(marker) + 1))
-            self.render_children(item.children)
-            self.prefixes.pop()
+            context.lit(marker)
+            context.blankline(False)
+            context.space()
+            # 1) first line
+            #    second line
+            context.push_prefix(' ' * (len(marker) + 1))
+            self.render_children(item.children, context)
+            context.pop_prefix()
 
         if not loose:
-            self.blankline()
+            context.blankline()
 
-    def render_bullet_list(self, node: BulletList):
+    def bullet_list(self, node: BulletList, context: DjotLayoutState) -> None:
         items = node.children
         loose = node.loose
 
         for i, item in enumerate(items):
             if i > 0:
-                self.cr()
+                context.cr()
                 if loose:
-                    self.newline()
+                    context.newline()
 
             marker = node.style.value
-            self.lit(marker)
-            self.needs_blankline = False
-            self.space()
-            self.prefixes.append(' ' * (len(marker) + 1))
-            self.render_children(item.children)
-            self.prefixes.pop()
+            context.lit(marker)
+            context.blankline(False)
+            context.space()
+            context.push_prefix(' ' * (len(marker) + 1))
+            self.render_children(item.children, context)
+            context.pop_prefix()
 
         if not loose:
-            self.blankline()
+            context.blankline()
 
-    def render_task_list(self, node: TaskList):
+    def task_list(self, node: TaskList, context: DjotLayoutState) -> None:
         items = node.children
         loose = node.loose
 
         for i, item in enumerate(items):
             if i > 0:
-                self.cr()
+                context.cr()
                 if loose:
-                    self.newline()
+                    context.newline()
 
-            self.needs_blankline = False
+            context.blankline(False)
             check_marker = 'X' if item.checkbox == CheckboxStatus.CHECKED else ' '
-            self.lit(f'- [{check_marker}]')
-            self.space()
-            self.prefixes.append(' ' * 6)
-            self.render_children(item.children)
-            self.prefixes.pop()
+            context.lit(f'- [{check_marker}]')
+            context.space()
+            context.push_prefix(' ' * 6)
+            self.render_children(item.children, context)
+            context.pop_prefix()
 
         if not loose:
-            self.blankline()
+            context.blankline()
+    
+    def definition_list(self, node: DefinitionList, context: DjotLayoutState) -> None:
+        items = node.children
+        for i, item in enumerate(items):
+            if i > 0:
+                context.newline()
+            context.lit(':')
+            context.blankline(False)
+            context.space()
+            context.push_prefix(' ' * 2)
+            self.render_children((item.term, item.definition), context)
+            context.pop_prefix()
 
-    def render_term(self, node: Term):
-        self.render_children(node.children)
-        self.blankline()
-
-    def render_definition(self, node: Definition):
-        self.render_children(node.children)
-
-    def render_separator(self, head_row: Row):
-        for j, cell in enumerate(head_row.children):
-            if j == 0:
-                self.lit('|')
-
-            match cell.align:
-                case Alignment.LEFT:
-                    self.lit(':--')
-                case Alignment.RIGHT:
-                    self.lit('--:')
-                case Alignment.CENTER:
-                    self.lit(':--:')
-                case _:
-                    self.lit('---')
-
-            self.lit('|')
-
-        self.cr()
-
-
-    def render_table(self, node: Table):
+    def table(self, node: Table, context: DjotLayoutState) -> None:
         caption = node.caption
         rows = node.children
 
         for i, row in enumerate(rows):
-            # If last row was head and this one is not, add separator line.
+            # If current row is not head but previous row is head,
+            # insert a separator row.
             if not row.head and i > 0 and rows[i-1].head:
-                self.render_separator(rows[i-1])
+                # Use cell's alignment info fo head row's.
+                self._render_separator(rows[i-1], context)
 
             for j, cell in enumerate(row.children):
                 if j == 0:
-                    self.lit('|')
-                self.no_wrap(lambda: self.render_children(cell.children))
-                self.lit('|')
+                    # starting pipe
+                    context.lit('|')
 
-            self.cr()
+                # Render cell's inline element
+                with context.no_wrap():
+                    self.render_children(cell.children, context)
+                
+                context.lit('|')
 
+            # Newline at row end.
+            context.cr()
+
+        # In case the last row is head.
         if rows and rows[-1].head:
-            self.render_separator(rows[-1])
+            self._render_separator(rows[-1], context)
 
         if caption and caption.children:
-            self.newline()
-            self.lit('^ ')
-            self.needs_blankline = False
-            self.prefixes.append('  ')
-            self.render_children(caption.children)
-            self.prefixes.pop()
-            self.blankline()
+            self.render_node(caption, context)
 
-        self.blankline()
+        context.blankline()
 
-    def render_str(self, node: Str):
-        self.out(node.text)
+    def str_(self, node: Str, context: DjotLayoutState) -> None:
+        context.out(node.text)
 
-    def render_space(self):
-        self.space()
+    def soft_break(self, node: SoftBreak, context: DjotLayoutState) -> None:
+        context.soft_break()
 
-    def render_soft_break(self):
-        self.soft_break()
+    def hard_break(self, node: HardBreak, context: DjotLayoutState) -> None:
+        # TODO: why not implement this?
+        pass
 
-    def render_smart_punctuation(self, node: SmartPunctuation):
-        self.lit(node.text)
+    def non_breaking_space(self, node: NonBreakingSpace, context: DjotLayoutState) -> None:
+        context.lit('\\')
 
-    def render_non_breaking_space(self):
-        self.lit('\\')
+    def symb(self, node: Symb, context: DjotLayoutState) -> None:
+        context.lit(f':{node.alias}:')
 
-    def render_single_quoted(self, node: SingleQuoted):
-        self.inline_container(node, "'")
+    def verbatim(self, node: Verbatim, context: DjotLayoutState) -> None:
+        self._render_verbatim_node(node, context)
 
-    def render_double_quoted(self, node: DoubleQuoted):
-        self.inline_container(node, '"')
+    def raw_inline(self, node: RawInline, context: DjotLayoutState) -> None:
+        self._render_verbatim_node(node, context)
+        context.lit('{=' + node.format + '}')
 
-    def render_emph(self, node: Emph):
-        self.inline_container(node, '_')
+    def inline_math(self, node: InlineMath, context: DjotLayoutState) -> None:
+        context.lit('$')
+        self._render_verbatim_node(node, context)
 
-    def render_strong(self, node: Strong):
-        self.inline_container(node, '*')
+    def display_math(self, node: DisplayMath, context: DjotLayoutState) -> None:
+        context.lit('$$')
+        self._render_verbatim_node(node, context)
 
-    def render_superscript(self, node: Superscript):
-        self.inline_container(node, '^')
+    def url(self, node: Url, context: DjotLayoutState) -> None:
+        context.lit(f'<{node.text}>')
 
-    def render_subscript(self, node: Subscript):
-        self.inline_container(node, '~')
+    def email(self, node: Email, context: DjotLayoutState) -> None:
+        context.lit(f'<{node.text}>')
 
-    def render_mark(self, node: Mark):
-        self.inline_container(node, '=', True)
+    def footnote_reference(self, node: FootnoteReference, context: DjotLayoutState) -> None:
+        context.lit(f'[^{node.text}]')
 
-    def render_delete(self, node: Delete):
-        self.inline_container(node, '-', True)
+    def smart_punctuation(self, node: SmartPunctuation, context: DjotLayoutState) -> None:
+        context.lit(node.text)
 
-    def render_insert(self, node: Insert):
-        self.inline_container(node, '+', True)
+    def emph(self, node: Emph, context: DjotLayoutState) -> None:
+        self._render_inline_container(node, context, '_')
 
-    def render_footnote_reference(self, node: FootnoteReference):
-        self.lit(f'[^{node.text}]')
+    def strong(self, node: Strong, context: DjotLayoutState) -> None:
+        self._render_inline_container(node, context, '*')
 
-    def render_symb(self, node: Symb):
-        self.lit(f':{node.alias}:')
-
-    def render_email(self, node: Email):
-        self.lit(f'<{node.text}>')
-
-    def render_url(self, node: Url):
-        self.lit(f'<{node.text}>')
-
-    def render_span(self, node: Span):
-        self.lit('[')
-        self.render_children(node.children)
-        self.lit(']')
-
-    def render_link(self, node: Link):
-        self.lit('[')
-        self.render_children(node.children)
-        self.lit(']')
+    def link(self, node: Link, context: DjotLayoutState) -> None:
+        context.lit('[')
+        self.render_children(node.children, context)
+        context.lit(']')
+        # [My link text][foo bar]
         if node.reference:
-            self.lit('[')
+            context.lit('[')
             if node.reference != get_string_content(node):
-                self.lit(node.reference)
-            self.lit(']')
+                context.lit(node.reference)
+            context.lit(']')
         elif node.destination:
-            self.lit('(')
-            self.lit(node.destination)
-            self.lit(')')
+            # [My link text](http://example.com)
+            context.lit('(')
+            context.lit(node.destination)
+            context.lit(')')
         else: # should not happen
-            self.lit('()')
+            context.lit('()')
 
-    def render_image(self, node: Image):
-        self.lit('![')
-        self.render_children(node.children)
-        self.lit(']')
+    def image(self, node: Image, context: DjotLayoutState) -> None:
+        context.lit('![')
+        self.render_children(node.children, context)
+        context.lit(']')
         if node.reference:
-            self.lit('[')
-            if node.reference != get_string_content(node):
-                self.lit(node.reference)
+            context.lit('[')
 
-            self.lit(']')
+            if node.reference != get_string_content(node):
+                context.lit(node.reference)
+
+            context.lit(']')
 
         elif node.destination:
-            self.lit('(')
-            self.lit(node.destination)
-            self.lit(')')
+            context.lit('(')
+            context.lit(node.destination)
+            context.lit(')')
         else: # should not happen
-            self.lit('()')
+            context.lit('()')
 
-    def render_raw_inline(self, node: RawInline):
-        self.verbatim_node(node)
-        self.lit('{=' + node.format + '}')
+    def span(self, node: Span, context: DjotLayoutState) -> None:
+        context.lit('[')
+        self.render_children(node.children, context)
+        context.lit(']')
 
-    def render_verbatim(self, node: Verbatim):
-        self.verbatim_node(node)
+    def mark(self, node: Mark, context: DjotLayoutState) -> None:
+        self._render_inline_container(node, context, '=', True)
 
-    def render_inline_math(self, node: InlineMath):
-        self.lit('$')
-        self.verbatim_node(node)
+    def superscript(self, node: Superscript, context: DjotLayoutState) -> None:
+        self._render_inline_container(node, context, '^')
 
-    def render_display_math(self, node: DisplayMath):
-        self.lit('$$')
-        self.verbatim_node(node)
+    def subscript(self, node: Subscript, context: DjotLayoutState) -> None:
+        self._render_inline_container(node, context, '~')
 
-    
+    def insert(self, node: Insert, context: DjotLayoutState) -> None:
+        self._render_inline_container(node, context, '+', True)
 
+    def delete(self, node: Delete, context: DjotLayoutState) -> None:
+        self._render_inline_container(node, context, '-', True)
 
-        
+    def double_quoted(self, node: DoubleQuoted, context: DjotLayoutState) -> None:
+        self._render_inline_container(node, context, '"')
 
+    def single_quoted(self, node: SingleQuoted, context: DjotLayoutState) -> None:
+        self._render_inline_container(node, context, "'")
 
+    def list_item(self, node: ListItem, context: DjotLayoutState) -> None:
+        pass
 
+    def task_list_item(self, node: TaskListItem, context: DjotLayoutState) -> None:
+        pass
 
+    def definition_list_item(self, node: DefinitionListItem, context: DjotLayoutState) -> None:
+        pass
 
-        
+    def term(self, node: Term, context: DjotLayoutState) -> None:
+        self.render_children(node.children, context)
+        context.blankline()
+
+    def definition(self, node: Definition, context: DjotLayoutState) -> None:
+        self.render_children(node.children, context)
+
+    def row(self, node: Row, context: DjotLayoutState) -> None:
+        pass
+
+    def cell(self, node: Cell, context: DjotLayoutState) -> None:
+        pass
+
+    def caption(self, node: Caption, context: DjotLayoutState) -> None:
+        context.newline()
+        context.lit('^ ')
+        context.blankline(False)
+        context.push_prefix('  ')
+        self.render_children(node.children, context)
+        context.pop_prefix()
+        context.blankline()
+
+    def footnote(self, node: Footnote, context: DjotLayoutState) -> None:
+        context.lit('[^' + node.label + ']: ')
+        context.space()
+        context.blankline(False)
+        context.push_prefix(' ')
+        self.render_children(node.children, context)
+        context.pop_prefix()
+        context.blankline()
+
+    def reference(self, node: Reference, context: DjotLayoutState) -> None:
+        # [foo bar]: http://example.com
+        context.lit('[')
+        context.lit(node.label)
+        context.lit(']:')
+        context.push_prefix('  ')
+        context.space()
+        context.lit(node.destination)
+        context.wrap()
+        context.pop_prefix()
+        context.blankline()
 
 
 def render_djot(doc: Doc) -> str:
-    return DjotRenderer(doc).render()
-
-
-        
-
+    return DjotRenderer().render(doc)
+    
