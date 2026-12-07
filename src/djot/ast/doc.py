@@ -21,6 +21,7 @@ class Footnote(HasChildren[BlockNode]):
 class Reference(AstNode):
     """
     Handles a reference link definition
+    [foo bar]: http://example.com
     """
     label: str
     destination: str
