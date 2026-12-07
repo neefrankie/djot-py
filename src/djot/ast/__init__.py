@@ -219,7 +219,7 @@ class Visitor[C, R](ABC):
         pass
 
     @abstractmethod
-    def figure(seld, node: Figure, context: C) -> R:
+    def figure(self, node: Figure, context: C) -> R:
         pass
     
     @abstractmethod
