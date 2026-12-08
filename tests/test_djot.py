@@ -2,7 +2,6 @@ from typing import List
 import unittest
 
 from djot.common import (
-    OrderedListStyle,
     OrdinalKind,
     OrderedListDelimiter,
     BulletKind,
@@ -25,6 +24,7 @@ from djot.ast import (
     Caption,
     Row,
     Cell,
+    OLStyle,
 )
 
 CICERO = "Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore veritatis superlongunbreakablewordthatwontfitononeline."
@@ -162,8 +162,8 @@ hi[^1]
     def test_list(self):
         lst = mkdoc([
             OrderedList(
-                style=OrderedListStyle(
-                    ordinals=[OrdinalKind.DECIMAL],
+                style=OLStyle(
+                    ordinal=OrdinalKind.DECIMAL,
                     delimiter=OrderedListDelimiter.PERIOD
                 ),
                 children=[
@@ -207,8 +207,8 @@ hi[^1]
                                 children=[Str(text="three")]
                             ),
                             OrderedList(
-                                style=OrderedListStyle(
-                                    ordinals=[OrdinalKind.ROMAN_LOWER],
+                                style=OLStyle(
+                                    ordinal=OrdinalKind.ROMAN_LOWER,
                                     delimiter=OrderedListDelimiter.TWO_PARENS,
                                 ),
                                 children=[
