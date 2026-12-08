@@ -175,7 +175,7 @@ class ListFrame(Frame):
                 continue
             block_children: List[AstNode] = [
                 c 
-                for c in item.children 
+                for c in item.iter_children() 
                 if not isinstance(c, List)
             ]
 
