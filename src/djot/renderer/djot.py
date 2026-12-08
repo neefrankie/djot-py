@@ -2,12 +2,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 import re
 import string
-from typing import List, Sequence
+from typing import List
 
 from djot.common import (
     Alignment,
     format_number,
 )
+from djot.logger import logger
 
 from djot.ast import (
     AstNode,
@@ -89,16 +90,18 @@ def escape(s: str, starting_new_block: bool) -> str:
 def is_whitespace(node: InlineNode) -> bool:
     return isinstance(node, (SoftBreak, HardBreak))
 
-def begins_with_whitespace(node: HasChildren[InlineNode]) -> bool:
+def begins_with_whitespace[T: InlineNode](node: HasChildren[T]) -> bool:
+    first_child = next(node.iter_children(), None)
     return (
-        bool(node.children)
-        and is_whitespace(node.children[0])
+        first_child is not None
+        and is_whitespace(first_child)
     )
 
-def ends_with_whitespace(node: HasChildren[InlineNode]) -> bool:
+def ends_with_whitespace[T: InlineNode](node: HasChildren[T]) -> bool:
+    first_child = next(node.iter_children(), None)
     return (
-        bool(node.children)
-        and is_whitespace(node.children[-1])
+        first_child is not None
+        and is_whitespace(first_child)
     )
 
 PATT_BACKTICK = re.compile(r'(`+)')
@@ -136,15 +139,7 @@ def verbatim_delim(node: HasText, minticks: int) -> str:
 def is_indent_or_newline(s: str) -> bool:
     """等价于 JS 中的 /^[ \\r\\n]+$/。"""
     return bool(s) and all(ch in (" ", "\r", "\n") for ch in s)
-
-@dataclass(slots=True)
-class DjotRenderOptions:
-    wrap_width: int = 0
-    """
-    0 means no wrap but soft_breaks are breaks.
-    -1 means no wrap and soft_breaks are spaces.
-    >0 means wrap to width, with soft_breaks as spaces.
-    """
+    
 
 @dataclass(slots=True)
 class DjotLayoutState:
@@ -219,13 +214,31 @@ class DjotLayoutState:
             self.newline()
 
     def newline(self):
+        # Current line has only prefix, trimm trailing spaces
+        # before adding a new \n
+        # For example, when adding multiple paragraph in blockquote:
+        # Suppose we are at '> '. To add a new line, it should
+        # become '>\n'
         if self.prefix_end_col == self.column:
             self._trim_trailing_space()
         
         self._add_newline()
 
     def _trim_trailing_space(self):
-        # remove spaces after prefix
+        """
+        remove spaces after prefix
+        This ensure a blanline inside a parent container
+        does not have trailing space.
+        Typical ussage is inside blockquote:
+
+        > Para1
+        >
+        > Para2
+
+        _add_newline() method will produce '> '  on second line.
+        This will remove the trailing space before turning to the third line.    
+        """
+        
         while self.buffer:
             last = self.buffer[-1]
             if not last:
@@ -236,7 +249,7 @@ class DjotLayoutState:
             
             trimmed = last.rstrip(' ')
             if trimmed:
-                self.buffer[-1] = last
+                self.buffer[-1] = trimmed
                 break
             
             self.buffer.pop()
@@ -263,7 +276,11 @@ class DjotLayoutState:
         self.is_line_start = True
 
     def do_blank_lines(self):
-        # This method is called before rendering a node
+        logger.debug(f'do_blank_lines: {self.needs_blankline}')
+        # This method is called before rendering a node.
+        # Only block node turns needs_blankline to True
+        # after finishing rendering, which instructs
+        # next block to render a blankline before rending itself.
         if self.needs_blankline:
             self.cr() # add \n if not at line start, and any prefix to newline
             self.newline() # add \n again and any prefix to next line.
@@ -323,6 +340,9 @@ class DjotLayoutState:
             self.wrap_width = old_wrap_width
 
     def space(self):
+        """
+        Try to wrap and add space before each word
+        """
         self.wrap()
         self.lit(' ')
 
@@ -340,17 +360,21 @@ class DjotLayoutState:
         return len(s) > 0 and s[-1] in WORD_CHARS
     
 
-
 class DjotRenderer(Visitor[DjotLayoutState, None]):
     
 
     def __init__(
         self,
-        options: DjotRenderOptions | None = None
+        wrap_width: int = 0
     ):
-        self.options = options or DjotRenderOptions()
+        self.wrap_width = wrap_width
+        """
+        0 means no wrap but soft_breaks are breaks.
+        -1 means no wrap and soft_breaks are spaces.
+        >0 means wrap to width, with soft_breaks as spaces.
+        """
 
-    def _needs_braces(self, node: HasChildren[InlineNode], ctx: DjotLayoutState) -> bool:
+    def _needs_braces(self, node: HasChildren, ctx: DjotLayoutState) -> bool:
         return (
             begins_with_whitespace(node)
             or ends_with_whitespace(node)
@@ -412,7 +436,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
 
     def _render_inline_container(
         self,
-        node: HasChildren[InlineNode],
+        node: HasChildren,
         context: DjotLayoutState,
         delim: str,
         needs_braces: bool | None = None
@@ -422,7 +446,10 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
             context.lit('{')
         
         context.lit(delim)
-        self.render_children(node.children, context)
+        self.render_children(
+            node,
+            context
+        )
         context.lit(delim)
         
         if needs_braces:
@@ -439,7 +466,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
                 case Alignment.RIGHT:
                     ctx.lit('--:')
                 case Alignment.CENTER:
-                    ctx.lit(':--:')
+                    ctx.lit(':-:')
                 case _:
                     ctx.lit('---')
 
@@ -448,19 +475,24 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         ctx.cr()
 
     def render(self, doc: Doc) -> str:
-        ctx = DjotLayoutState(wrap_width=self.options.wrap_width)
+        ctx = DjotLayoutState(wrap_width=self.wrap_width)
         self.render_node(doc, ctx)
         return ''.join(ctx.buffer)
 
-    def render_children[T: AstNode](self, children: Sequence[T], ctx: DjotLayoutState):
-        for child in children:
+    def render_children[T: AstNode](self, node: HasChildren[T], ctx: DjotLayoutState):
+        not_block = False
+        for i, child in enumerate(node.iter_children()):
+            if i == 0:
+                not_block = (not is_block(child))
             self.render_node(child, ctx)
 
         # try wrap inline content
-        if children and not is_block(children[0]):
+        if not_block:
             ctx.wrap()
 
     def render_node(self, node: AstNode, ctx: DjotLayoutState):
+        logger.debug(f'Will render {node.tag}')
+
         ctx.do_blank_lines()
 
         if node.attributes and is_block(node):
@@ -476,7 +508,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         raise Exception(f'No renderer defined  for node type {node.tag}')
 
     def doc(self, node: Doc, context: DjotLayoutState) -> None:
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         
         context.reset_prefixes()
         context.cr()
@@ -488,10 +520,9 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         for ref in node.references.values():
             self.render_node(ref, context)
 
-        if node.footnotes:
-            context.cr()
-            context.newline()
-
+        # Here we don't need to manually set cr and newline,
+        # since if footnote exists, there should be some block
+        # in the doc, which will leave needs_blankline to True.
         for footnote in node.footnotes.values():
             self.render_node(footnote, context)
 
@@ -499,14 +530,14 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         context.cr()
 
     def para(self, node: Para, context: DjotLayoutState) -> None:
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         context.blankline()
 
     def heading(self, node: Heading, context: DjotLayoutState) -> None:
         hashes = '#' * node.level
         context.lit(hashes + ' ')
         context.push_prefix(hashes + ' ')
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         context.pop_prefix()
         context.blankline()
 
@@ -523,7 +554,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         if node.name:
             context.lit(' ' + node.name)
         context.cr()
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         context.cr()
         context.lit(':::')
         context.blankline()
@@ -532,7 +563,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         context.lit(':::')
         context.lit(' figure')
         context.cr()
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         context.cr()
         context.lit(':::')
         context.blankline()
@@ -562,7 +593,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
     def block_quote(self, node: BlockQuote, context: DjotLayoutState) -> None:
         context.push_prefix('> ')
         context.lit('> ')
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         context.pop_prefix()
         context.blankline()
 
@@ -586,7 +617,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
             # 1) first line
             #    second line
             context.push_prefix(' ' * (len(marker) + 1))
-            self.render_children(item.children, context)
+            self.render_children(item, context)
             context.pop_prefix()
 
         if not loose:
@@ -607,7 +638,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
             context.blankline(False)
             context.space()
             context.push_prefix(' ' * (len(marker) + 1))
-            self.render_children(item.children, context)
+            self.render_children(item, context)
             context.pop_prefix()
 
         if not loose:
@@ -628,7 +659,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
             context.lit(f'- [{check_marker}]')
             context.space()
             context.push_prefix(' ' * 6)
-            self.render_children(item.children, context)
+            self.render_children(item, context)
             context.pop_prefix()
 
         if not loose:
@@ -643,7 +674,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
             context.blankline(False)
             context.space()
             context.push_prefix(' ' * 2)
-            self.render_children((item.term, item.definition), context)
+            self.render_children(item, context)
             context.pop_prefix()
 
     def table(self, node: Table, context: DjotLayoutState) -> None:
@@ -664,7 +695,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
 
                 # Render cell's inline element
                 with context.no_wrap():
-                    self.render_children(cell.children, context)
+                    self.render_children(cell, context)
                 
                 context.lit('|')
 
@@ -681,7 +712,13 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         context.blankline()
 
     def str_(self, node: Str, context: DjotLayoutState) -> None:
-        context.out(node.text)
+        for i, s in enumerate(node.text.split()):
+            # After first word, try to wrap and then insert a space.
+            # Wrapping is checked before inserting a new word.
+            if i > 0:
+                context.space()
+                
+            context.out(s)
 
     def soft_break(self, node: SoftBreak, context: DjotLayoutState) -> None:
         context.soft_break()
@@ -731,7 +768,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
 
     def link(self, node: Link, context: DjotLayoutState) -> None:
         context.lit('[')
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         context.lit(']')
         # [My link text][foo bar]
         if node.reference:
@@ -749,7 +786,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
 
     def image(self, node: Image, context: DjotLayoutState) -> None:
         context.lit('![')
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         context.lit(']')
         if node.reference:
             context.lit('[')
@@ -768,7 +805,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
 
     def span(self, node: Span, context: DjotLayoutState) -> None:
         context.lit('[')
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         context.lit(']')
 
     def mark(self, node: Mark, context: DjotLayoutState) -> None:
@@ -802,11 +839,11 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         pass
 
     def term(self, node: Term, context: DjotLayoutState) -> None:
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         context.blankline()
 
     def definition(self, node: Definition, context: DjotLayoutState) -> None:
-        self.render_children(node.children, context)
+        self.render_children(node, context)
 
     def row(self, node: Row, context: DjotLayoutState) -> None:
         pass
@@ -819,16 +856,16 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         context.lit('^ ')
         context.blankline(False)
         context.push_prefix('  ')
-        self.render_children(node.children, context)
+        self.render_children(node, context)
         context.pop_prefix()
         context.blankline()
 
     def footnote(self, node: Footnote, context: DjotLayoutState) -> None:
-        context.lit('[^' + node.label + ']: ')
+        context.lit('[^' + node.label + ']:')
         context.space()
         context.blankline(False)
-        context.push_prefix(' ')
-        self.render_children(node.children, context)
+        context.push_prefix('  ')
+        self.render_children(node, context)
         context.pop_prefix()
         context.blankline()
 
@@ -845,6 +882,10 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         context.blankline()
 
 
-def render_djot(doc: Doc) -> str:
-    return DjotRenderer().render(doc)
+def render_djot(
+    doc: Doc,
+    *,
+    wrap_width: int = 0
+) -> str:
+    return DjotRenderer(wrap_width=wrap_width).render(doc)
     
