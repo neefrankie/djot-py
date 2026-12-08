@@ -139,8 +139,8 @@ class Link(InlineNode, HasChildren[InlineNode]):
     """
     tag: str = 'link'
     children: Sequence[InlineNode] = field(default_factory=list)
-    destination: str | None # url
-    reference: str | None # reference label
+    destination: str | None = None# url
+    reference: str | None = None# reference label
 
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
