@@ -1,3 +1,4 @@
+import re
 from typing import List
 import unittest
 
@@ -8,6 +9,7 @@ from djot.common import (
     Alignment,
 )
 from djot.renderer import render_djot
+from djot.parser import parse, render_ast
 from djot.ast import (
     Doc,
     BlockNode,
@@ -21,13 +23,20 @@ from djot.ast import (
     BulletList,
     Heading,
     Table,
-    Caption,
     Row,
     Cell,
     OLStyle,
+    Link,
 )
 
 CICERO = "Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore veritatis superlongunbreakablewordthatwontfitononeline."
+
+README = """
+# djot.js
+
+A library and command-line tool for parsing and
+rendering the light markup format [djot](https://djot.net).
+""".lstrip()
 
 def mkdoc(children: List[BlockNode]) -> Doc:
     return Doc(
@@ -36,6 +45,24 @@ def mkdoc(children: List[BlockNode]) -> Doc:
         auto_references={},
         footnotes={},
     )
+
+def mklist(style: OLStyle) -> Doc:
+    return mkdoc([
+        OrderedList(
+            style=style,
+            start=26,
+            loose=False,
+            children=[
+                ListItem(
+                    children=[
+                        Para(
+                            children=[Str(text="hi")]
+                        )
+                    ]
+                )
+            ]
+        )
+    ])
 
 class TestDjotRenderer(unittest.TestCase):
 
@@ -421,6 +448,124 @@ etc.
         actual = render_djot(doc)
 
         self.assertEqual(actual, expected)
+
+    def test_apha_list_marker(self):
+
+        cases = [
+            (
+                OLStyle(
+                    ordinal=OrdinalKind.ALPHA_LOWER,
+                    delimiter=OrderedListDelimiter.PERIOD,
+                ),
+                "z. hi\n"
+            ),
+            (
+                OLStyle(
+                    ordinal=OrdinalKind.ALPHA_UPPER,
+                    delimiter=OrderedListDelimiter.PERIOD,
+                ),
+                "Z. hi\n"
+            )
+        ]
+
+        for style, expected in cases:
+            doc = mkdoc([
+                OrderedList(
+                    style=style,
+                    start=26,
+                    loose=False,
+                    children=[
+                        ListItem(
+                            children=[
+                                Para(
+                                    children=[Str(text="hi")]
+                                )
+                            ]
+                        )
+                    ]
+                )
+            ])
+
+            actual = render_djot(doc)
+            self.assertEqual(actual, expected)
+
+    def test_ol_start_zero(self):
+        doc = mkdoc([
+            OrderedList(
+                style=OLStyle(
+                    ordinal=OrdinalKind.DECIMAL,
+                    delimiter=OrderedListDelimiter.PAREN,
+                ),
+                start=0,
+                loose=False,
+                children=[
+                    ListItem(
+                        children=[
+                            Para(
+                                children=[Str(text="zero")]
+                            )
+                        ]
+                    )
+                ]
+            )
+        ])
+
+        actual = render_djot(doc)
+
+        self.assertEqual(actual, "0) zero\n")
+
+    def test_spurious_newline(self):
+        doc = mkdoc([
+            Para(
+                children=[
+                    Str(text="averylongword")
+                ]
+            )
+        ])
+
+        actual = render_djot(doc, wrap_width=5)
+
+        self.assertEqual(actual, "averylongword\n")
+
+    def test_omit_auto_attributes(self):
+
+
+        doc = parse(README)
+
+        actual = render_djot(doc)
+        self.assertEqual(actual, README)
+
+    def test_keep_original_attributes(self):
+        text = '{#djot-js}\n' + README + '\n\n[djot.js]: #djot-js\n'
+
+        doc = parse(text)
+        actual = render_djot(doc)
+        self.assertEqual(actual, text)
+
+    
+class TestHandler(unittest.TestCase):
+    def test_str(self):
+        doc = Doc(
+            children=[
+                Para(
+                    children=[
+                        Str(text="rendering the light markup format "),
+                        Link(
+                            destination="https://djot.net",
+                            children=[
+                                Str(text="djot")
+                            ]
+                        )
+                    ]
+                )
+            ]
+        )
+
+        result = render_djot(doc)
+
+        print(result)
+            
+
         
                 
 
