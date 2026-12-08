@@ -547,7 +547,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         context.blankline()
 
     def section(self, node: Section, context: DjotLayoutState) -> None:
-        return None
+        self.render_children(node, context)
 
     
     def div(self, node: Div, context: DjotLayoutState) -> None:
@@ -713,6 +713,32 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         context.blankline()
 
     def str_(self, node: Str, context: DjotLayoutState) -> None:
+        """
+        Problems using str.split() here.
+        Take the text for example:
+        
+        'rendering the light markup format '
+
+        `str.split` will produce: 
+        ['rendering', 'the', 'light', 'markup', 'format']
+
+        while the original implementation using regex,
+        which should be `re.split(r'  *', node.text)` in Python,
+        should produce:
+
+        ['rendering', 'the', 'light', 'markup', 'format', '']
+
+        The latter result will keep the trailing space in output.
+        """
+        text = node.text
+
+        # Reserve leading and trailing spaces.
+        lead = text[: len(text) - len(text.lstrip())]
+        trail = text[len(text.rstrip()):]
+
+        if lead:
+            context.out(lead)
+
         for i, s in enumerate(node.text.split()):
             # After first word, try to wrap and then insert a space.
             # Wrapping is checked before inserting a new word.
@@ -720,6 +746,10 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
                 context.space()
                 
             context.out(s)
+            
+
+        if trail:
+            context.out(trail)
 
     def soft_break(self, node: SoftBreak, context: DjotLayoutState) -> None:
         context.soft_break()
