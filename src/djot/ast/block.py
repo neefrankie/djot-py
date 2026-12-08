@@ -2,7 +2,6 @@ from dataclasses import dataclass, field
 from typing import Iterator, Sequence
 
 from djot.common.list_style import (
-    OrderedListStyle,
     BulletKind,
 )
 from .base import (
@@ -15,6 +14,7 @@ from .list import (
     ListItem,
     TaskListItem,
     DefinitionListItem,
+    OLStyle,
 )
 from .table import (
     Row,
@@ -95,7 +95,7 @@ class BlockQuote(BlockNode, HasChildren[BlockNode]):
 class OrderedList(BlockNode, HasChildren[ListItem]):
     tag: str = 'ordered_list'
     children: Sequence[ListItem] = field(default_factory=list)
-    style: OrderedListStyle
+    style: OLStyle
     loose: bool
     start: int = 1
     

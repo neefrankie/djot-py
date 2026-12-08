@@ -37,6 +37,7 @@ from .list import (
     Term,
     Definition,
     CheckboxStatus,
+    OLStyle,
 )
 from .table import (
     Row,

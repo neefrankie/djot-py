@@ -1,6 +1,11 @@
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Iterator, Sequence
+from typing import Iterator, NamedTuple, Sequence
+
+from djot.common import (
+    OrdinalKind,
+    OrderedListDelimiter,
+)
 
 from .base import (
     AstNode,
@@ -9,6 +14,14 @@ from .base import (
     BlockNode,
 )
 
+class CheckboxStatus(Enum):
+    CHECKED = 0
+    UNCHECKED = 1
+
+
+class OLStyle(NamedTuple):
+    ordinal: OrdinalKind
+    delimiter: OrderedListDelimiter
 
 @dataclass(kw_only=True)
 class ListItem(AstNode, HasChildren[BlockNode]):
@@ -19,9 +32,7 @@ class ListItem(AstNode, HasChildren[BlockNode]):
         yield from self.children
 
 
-class CheckboxStatus(Enum):
-    CHECKED = 0
-    UNCHECKED = 1
+
 
 @dataclass(kw_only=True)
 class TaskListItem(AstNode, HasChildren[BlockNode]):
