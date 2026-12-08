@@ -25,7 +25,6 @@ from .string import (
 )
 from .list_number import (
     parse_ordered_number,
-    format_number,
 )
 from .list_style import (
     BulletKind,
