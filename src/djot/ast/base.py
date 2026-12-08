@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing import Dict, Sequence
+from dataclasses import dataclass
+from typing import Dict, Iterator, Protocol, runtime_checkable
 
 from djot.common import Pos
 
@@ -9,55 +9,29 @@ type Attributes = Dict[str, str]
 
 @dataclass(kw_only=True)
 class AstNode(ABC):
+    tag: str
     attributes: Attributes | None = None
     auto_attributes: Attributes | None = None
     pos: Pos | None = None
 
-    @property
+
+class HasChildren[T: AstNode](ABC):
+
     @abstractmethod
-    def tag(self) -> str:
+    def iter_children(self) -> Iterator[T]:
         pass
 
-@dataclass(kw_only=True)
-class HasChildren[T: AstNode](AstNode, ABC):
-    children: Sequence[T] = field(default_factory=list)
-
-@dataclass(kw_only=True)
-class HasText(AstNode, ABC):
+@runtime_checkable
+class HasText(Protocol):
     text: str
 
 @dataclass(kw_only=True)
-class InlineAtom(AstNode, ABC):
+class InlineNode(AstNode, ABC):
     pass
+
 
 @dataclass(kw_only=True)
-class InlineContainer[T: AstNode](HasChildren[T], ABC):
+class BlockNode(AstNode, ABC):
     pass
 
-@dataclass(kw_only=True)
-class InlineLeaf(HasText, ABC):
-    pass
 
-InlineNode = (
-    InlineContainer
-    | InlineLeaf
-    | InlineAtom
-)
-
-@dataclass(kw_only=True)
-class BlockAtom(AstNode, ABC):
-    pass
-
-@dataclass(kw_only=True)
-class BlockContainer[T: AstNode](HasChildren[T], ABC):
-    pass
-
-@dataclass(kw_only=True)
-class BlockLeaf(HasText, ABC):
-    pass
-
-BlockNode = (
-    BlockContainer
-    | BlockLeaf
-    | BlockAtom
-)

@@ -1,20 +1,22 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+from typing import Iterator, Sequence
 
 from .base import (
     AstNode,
-    BlockContainer,
+    HasChildren,
     InlineNode,
     BlockNode,
 )
 
 
 @dataclass(kw_only=True)
-class ListItem(BlockContainer[BlockNode]):
+class ListItem(AstNode, HasChildren[BlockNode]):
+    tag: str = 'list_item'
+    children: Sequence[BlockNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'list_item'
+    def iter_children(self) -> Iterator[BlockNode]:
+        yield from self.children
 
 
 class CheckboxStatus(Enum):
@@ -22,12 +24,13 @@ class CheckboxStatus(Enum):
     UNCHECKED = 1
 
 @dataclass(kw_only=True)
-class TaskListItem(BlockContainer[BlockNode], AstNode):
+class TaskListItem(AstNode, HasChildren[BlockNode]):
+    tag: str = 'task_list_item'
+    children: Sequence[BlockNode] = field(default_factory=list)
     checkbox: CheckboxStatus
 
-    @property
-    def tag(self) -> str:
-        return 'task_list_item'
+    def iter_children(self) -> Iterator[BlockNode]:
+        yield from self.children
 
 
 """
@@ -43,24 +46,31 @@ further blocks included in the item are assumed to be the _definition_.
 """
 
 @dataclass(kw_only=True)
-class Term(BlockContainer[InlineNode]):
+class Term(AstNode, HasChildren[InlineNode]):
+    tag: str = 'term'
+    children: Sequence[InlineNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'term'
-
-@dataclass(kw_only=True)
-class Definition(BlockContainer[BlockNode]):
-
-    @property
-    def tag(self) -> str:
-        return 'definition'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class DefinitionListItem(AstNode):
+class Definition(AstNode, HasChildren[BlockNode]):
+    tag: str = 'definition'
+    children: Sequence[BlockNode] = field(default_factory=list)
+
+    def iter_children(self) -> Iterator[BlockNode]:
+        yield from self.children
+
+@dataclass(kw_only=True)
+class DefinitionListItem(AstNode, HasChildren[AstNode]):
+    tag: str = 'definition_list_item'
     term: Term
     definition: Definition
 
-    @property
-    def tag(self) -> str:
-        return 'definition_list_item'
+    def iter_children(self) -> Iterator[AstNode]:
+        yield self.term
+        yield self.definition
+
+    
+
+    

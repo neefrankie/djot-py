@@ -1,121 +1,98 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+from typing import Iterator, Sequence
 
 from .base import (
-    InlineAtom,
-    InlineLeaf,
-    InlineContainer,
+    HasChildren,
     InlineNode,
 )
 
 
 @dataclass(kw_only=True)
-class Str(InlineLeaf):
-
-    @property
-    def tag(self) -> str:
-        return 'str'
+class Str(InlineNode):
+    tag: str = 'str'
+    text: str
 
 
 @dataclass(kw_only=True)
-class SoftBreak(InlineAtom):
-    @property
-    def tag(self) -> str:
-        return 'soft_break'
+class SoftBreak(InlineNode):
+    tag: str = 'soft_break'
 
 @dataclass(kw_only=True)
-class HardBreak(InlineAtom):
-    @property
-    def tag(self) -> str:
-        return 'hard_break'
+class HardBreak(InlineNode):
+    tag: str = 'hard_break'
 
 @dataclass(kw_only=True)
-class NonBreakingSpace(InlineAtom):
-    @property
-    def tag(self) -> str:
-        return 'non_breaking_space'
+class NonBreakingSpace(InlineNode):
+    tag: str = 'non_breaking_space'
 
 @dataclass(kw_only=True)
-class Symb(InlineAtom):
+class Symb(InlineNode):
+    tag: str = 'symb'
     alias: str
-
-    @property
-    def tag(self) -> str:
-        return 'symb'
     
 @dataclass(kw_only=True)
-class Verbatim(InlineLeaf):
+class Verbatim(InlineNode):
     """
     Verbatim content begins with a string of consecutive characters ` and 
     ends with an equal-lengthed string of consecutive backtick characters.
     `` Verbatim with a backtick ` character``
     """
-    @property
-    def tag(self) -> str:
-        return 'verbatim'
+    tag: str = 'verbatim'
+    text: str
 
 @dataclass(kw_only=True)
-class RawInline(InlineLeaf):
+class RawInline(InlineNode):
     """
     Raw inline content in any format may be included using a verbatim
     span followed by  {=FORMAT}:
 
     This is `<?php echo 'Hello world! ?>`{=html}.
     """
-
+    tag: str = 'raw_inline'
+    text: str
     format: str
 
-    @property
-    def tag(self) -> str:
-        return 'raw_inline'
-
 @dataclass(kw_only=True)
-class InlineMath(InlineLeaf):
+class InlineMath(InlineNode):
     """
     Einstein derived $`e=mc^2`
     """
-
-    @property
-    def tag(self) -> str:
-        return 'inline_math'
+    tag: str = 'inline_math'
+    text: str
 
 @dataclass(kw_only=True)
-class DisplayMath(InlineLeaf):
+class DisplayMath(InlineNode):
     """
     $$` x^n + y^n = z^n `
     """
-    @property
-    def tag(self) -> str:
-        return 'display_math'
+    tag: str = 'display_math'
+    text: str
 
 @dataclass(kw_only=True)
-class Url(InlineLeaf):
+class Url(InlineNode):
     """
     <https://pandoc.org/lua-filters>
     """
+    tag: str = 'url'
+    text: str
 
-    @property
-    def tag(self) -> str:
-        return 'url'
 
 @dataclass(kw_only=True)
-class Email(InlineLeaf):
+class Email(InlineNode):
     """
     <me@example.com>
     """
-
-    @property
-    def tag(self) -> str:
-        return 'email'
+    tag: str = 'email'
+    text: str
 
 @dataclass(kw_only=True)
-class FootnoteReference(InlineLeaf):
+class FootnoteReference(InlineNode):
     """
     Here is the reference.[^foo]
     """
-    @property
-    def tag(self) -> str:
-        return 'footnote_reference'
+    tag: str = 'footnote_reference'
+    text: str
 
 class SmartPunctType(Enum):
     LEFT_SINGLE_QUOTE = 0
@@ -127,29 +104,29 @@ class SmartPunctType(Enum):
     EN_DASH = 6
 
 @dataclass(kw_only=True)
-class SmartPunctuation(InlineLeaf):
+class SmartPunctuation(InlineNode):
+    tag: str = 'smart_punctuation'
+    text: str
     type: SmartPunctType
 
-    @property
-    def tag(self) -> str:
-        return 'smart_punctuation'
+@dataclass(kw_only=True)
+class Emph(InlineNode, HasChildren[InlineNode]):
+    tag: str = 'emph'
+    children: Sequence[InlineNode] = field(default_factory=list)
+
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class Emph(InlineContainer[InlineNode]):
-
-    @property
-    def tag(self) -> str:
-        return 'emph'
-
-@dataclass(kw_only=True)
-class Strong(InlineContainer[InlineNode]):
-
-    @property
-    def tag(self) -> str:
-        return 'strong'
+class Strong(InlineNode, HasChildren[InlineNode]):
+    tag: str = 'strong'
+    children: Sequence[InlineNode] = field(default_factory=list)
+    
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class Link(InlineContainer[InlineNode]):
+class Link(InlineNode, HasChildren[InlineNode]):
     """
     Inline link: [My link text](http://example.com)
     Reference link: [My link text][foo bar]
@@ -160,16 +137,17 @@ class Link(InlineContainer[InlineNode]):
 
     children: linke text nodes
     """
-    
+    tag: str = 'link'
+    children: Sequence[InlineNode] = field(default_factory=list)
     destination: str | None # url
     reference: str | None # reference label
 
-    @property
-    def tag(self) -> str:
-        return 'link'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
+
 
 @dataclass(kw_only=True)
-class Image(InlineContainer[InlineNode]):
+class Image(InlineNode, HasChildren[InlineNode]):
     """
     Inline:
 
@@ -182,81 +160,91 @@ class Image(InlineContainer[InlineNode]):
 
     [cat]: feline.jpg
     """
-    
+    tag: str = 'image'
+    children: Sequence[InlineNode] = field(default_factory=list)
     destination: str | None
     reference: str | None
 
-    @property
-    def tag(self) -> str:
-        return 'image'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
+
 
 @dataclass(kw_only=True)
-class Span(InlineContainer[InlineNode]):
+class Span(InlineNode, HasChildren[InlineNode]):
     """
     I can be helpful to [read the manual]{.big .red}.
     """
+    tag: str = 'span'
+    children: Sequence[InlineNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'span'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
 
-@dataclass(kw_only=True)
-class Mark(InlineContainer[InlineNode]):
-
-    @property
-    def tag(self) -> str:
-        return 'mark'
 
 @dataclass(kw_only=True)
-class Superscript(InlineContainer[InlineNode]):
+class Mark(InlineNode, HasChildren[InlineNode]):
+    tag: str = 'mark'
+    children: Sequence[InlineNode] = field(default_factory=list)
+
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
+
+@dataclass(kw_only=True)
+class Superscript(InlineNode, HasChildren[InlineNode]):
     """
     djot^TM^
     """
+    tag: str = 'superscript'
+    children: Sequence[InlineNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'superscript'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class Subscript(InlineContainer[InlineNode]):
+class Subscript(InlineNode, HasChildren[InlineNode]):
     """
     H~2~O
     """
+    tag: str = 'subscript'
+    children: Sequence[InlineNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'subscript'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class Insert(InlineContainer[InlineNode]):
+class Insert(InlineNode, HasChildren[InlineNode]):
     """
     {+nice+}
     """
+    tag: str = 'insert'
+    children: Sequence[InlineNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'insert'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class Delete(InlineContainer[InlineNode]):
+class Delete(InlineNode, HasChildren[InlineNode]):
     """
     {-mean-}
     """
+    tag: str = 'delete'
+    children: Sequence[InlineNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'delete'
-
-@dataclass(kw_only=True)
-class DoubleQuoted(InlineContainer[InlineNode]):
-
-    @property
-    def tag(self) -> str:
-        return 'double_quoted'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class SingleQuoted(InlineContainer[InlineNode]):
+class DoubleQuoted(InlineNode, HasChildren[InlineNode]):
+    tag: str = 'double_quoted'
+    children: Sequence[InlineNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'single_quoted'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
+
+@dataclass(kw_only=True)
+class SingleQuoted(InlineNode, HasChildren[InlineNode]):
+    tag: str = 'single_quoted'
+    children: Sequence[InlineNode] = field(default_factory=list)
+
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children

@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Dict
+from typing import Dict, Iterator, Sequence
 
 from .base import (
     AstNode,
@@ -10,12 +10,13 @@ from .base import (
 
 # Block elements that does not take part in AST.
 @dataclass(kw_only=True)
-class Footnote(HasChildren[BlockNode]):
+class Footnote(AstNode, HasChildren[BlockNode]):
+    tag: str = 'footnote'
+    children: Sequence[BlockNode] = field(default_factory=list)
     label: str
 
-    @property
-    def tag(self) -> str:
-        return 'footnote'
+    def iter_children(self) -> Iterator[BlockNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
 class Reference(AstNode):
@@ -23,19 +24,18 @@ class Reference(AstNode):
     Handles a reference link definition
     [foo bar]: http://example.com
     """
+    tag: str = 'reference'
     label: str
     destination: str
 
-    @property
-    def tag(self) -> str:
-        return 'reference'
     
 @dataclass(kw_only=True)
-class Doc(HasChildren[BlockNode]):
+class Doc(AstNode, HasChildren[BlockNode]):
+    tag: str = 'doc'
+    children: Sequence[BlockNode] = field(default_factory=list)
     references: Dict[str, Reference] = field(default_factory=dict)
     auto_references: Dict[str, Reference] = field(default_factory=dict)
     footnotes: Dict[str, Footnote] = field(default_factory=dict)
 
-    @property
-    def tag(self) -> str:
-        return 'doc'
+    def iter_children(self) -> Iterator[BlockNode]:
+        yield from self.children

@@ -7,12 +7,7 @@ from .base import (
     HasText,
     Attributes,
     InlineNode,
-    InlineContainer,
-    InlineLeaf,
     BlockNode,
-    BlockAtom,
-    BlockContainer,
-    BlockLeaf,
 )
 from .doc import (
     Doc,

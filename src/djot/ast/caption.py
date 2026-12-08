@@ -1,16 +1,22 @@
 from dataclasses import dataclass
 from enum import Enum, auto
+from typing import Iterator, Sequence
 
-from .base import BlockContainer, InlineNode
+from .base import (
+    BlockNode,
+    InlineNode,
+    HasChildren
+)
 
 class CaptionKind(Enum):
     TABLE = auto()
     FIGURE = auto()
 
 @dataclass(kw_only=True)
-class Caption(BlockContainer[InlineNode]):
+class Caption(BlockNode, HasChildren[InlineNode]):
+    tag: str = 'caption'
+    children: Sequence[InlineNode]
     kind: CaptionKind
 
-    @property
-    def tag(self) -> str:
-        return 'caption'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children

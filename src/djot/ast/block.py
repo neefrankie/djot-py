@@ -1,13 +1,13 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Iterator, Sequence
 
 from djot.common.list_style import (
     OrderedListStyle,
     BulletKind,
 )
 from .base import (
-    BlockContainer,
-    BlockLeaf,
-    BlockAtom,
+    AstNode,
+    HasChildren,
     InlineNode,
     BlockNode,
 )
@@ -24,109 +24,122 @@ from .caption import (
 )
 
 @dataclass(kw_only=True)
-class Para(BlockContainer[InlineNode]):
+class Para(BlockNode, HasChildren[InlineNode]):
+    tag: str = 'para'
+    children: Sequence[InlineNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'para'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class Heading(BlockContainer[InlineNode]):
+class Heading(BlockNode, HasChildren[InlineNode]):
+    tag: str = 'heading'
+    children: Sequence[InlineNode] = field(default_factory=list)
     level: int
 
-    @property
-    def tag(self) -> str:
-        return 'heading'
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class ThematicBreak(BlockAtom):
-    @property
-    def tag(self) -> str:
-        return 'thematic_break'
+class ThematicBreak(BlockNode):
+    tag: str = 'thematic_break'
 
 @dataclass(kw_only=True)
-class Section(BlockContainer[BlockNode]):
+class Section(BlockNode, HasChildren[BlockNode]):
+    tag: str = 'section'
+    children: Sequence[BlockNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'section'
+    def iter_children(self) -> Iterator[BlockNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class Div(BlockContainer[BlockNode]):
+class Div(BlockNode, HasChildren[BlockNode]):
+    tag: str = 'div'
     name: str | None = None
+    children: Sequence[BlockNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'div'
+    def iter_children(self) -> Iterator[BlockNode]:
+        yield from self.children
     
 @dataclass(kw_only=True)
-class Figure(BlockContainer[BlockNode]):
+class Figure(BlockNode, HasChildren[BlockNode]):
+    tag: str = 'figure'
+    children: Sequence[BlockNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'figure'
+    def iter_children(self) -> Iterator[BlockNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class CodeBlock(BlockLeaf):
+class CodeBlock(BlockNode):
+    tag: str = 'code_block'
+    text: str
     lang: str | None
 
-    @property
-    def tag(self) -> str:
-        return 'code_block'
 
 @dataclass(kw_only=True)
-class RawBlock(BlockLeaf):
+class RawBlock(BlockNode):
+    tag: str = 'raw_block'
+    text: str
     format: str
 
-    @property
-    def tag(self) -> str:
-        return 'raw_block'
 
 @dataclass(kw_only=True)
-class BlockQuote(BlockContainer[BlockNode]):
+class BlockQuote(BlockNode, HasChildren[BlockNode]):
+    tag: str = 'block_quote'
+    children: Sequence[BlockNode] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'block_quote'
+    def iter_children(self) -> Iterator[BlockNode]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class OrderedList(BlockContainer[ListItem]):
+class OrderedList(BlockNode, HasChildren[ListItem]):
+    tag: str = 'ordered_list'
+    children: Sequence[ListItem] = field(default_factory=list)
     style: OrderedListStyle
-    start: int
     loose: bool
+    start: int = 1
     
-    @property
-    def tag(self) -> str:
-        return 'ordered_list'
+
+    def iter_children(self) -> Iterator[ListItem]:
+        yield from self.children
+    
 
 @dataclass(kw_only=True)
-class BulletList(BlockContainer[ListItem]):
+class BulletList(BlockNode, HasChildren[ListItem]):
+    tag: str = 'bullet_list'
+    children: Sequence[ListItem] = field(default_factory=list)
     style: BulletKind
     loose: bool
 
-    @property
-    def tag(self) -> str:
-        return 'bullet_list'
+    def iter_children(self) -> Iterator[ListItem]:
+        yield from self.children
+
     
 @dataclass(kw_only=True)
-class TaskList(BlockContainer[TaskListItem]):
+class TaskList(BlockNode, HasChildren[TaskListItem]):
+    tag: str = 'task_list'
+    children: Sequence[TaskListItem] = field(default_factory=list)
     loose: bool
 
-    @property
-    def tag(self) -> str:
-        return 'task_list'
+    def iter_children(self) -> Iterator[TaskListItem]:
+        yield from self.children
+
 
 @dataclass(kw_only=True)
-class DefinitionList(BlockContainer[DefinitionListItem]):
+class DefinitionList(BlockNode, HasChildren[DefinitionListItem]):
+    tag: str = 'definition_list'
+    children: Sequence[DefinitionListItem] = field(default_factory=list)
 
-    @property
-    def tag(self) -> str:
-        return 'definition_list'
+    def iter_children(self) -> Iterator[DefinitionListItem]:
+        yield from self.children
 
 @dataclass(kw_only=True)
-class Table(BlockContainer[Row]):
+class Table(BlockNode, HasChildren[AstNode]):
+    tag: str = 'table'
+    children: Sequence[Row] = field(default_factory=list)
     caption: Caption | None = None
 
-    @property
-    def tag(self) -> str:
-        return 'table'
+    def iter_children(self) -> Iterator[AstNode]:
+        if self.caption:
+            yield self.caption
+        yield from self.children
