@@ -1,5 +1,3 @@
-from typing import List
-
 from djot.ast import (
     AstNode,
     DefinitionList,
@@ -12,6 +10,7 @@ from djot.ast import (
     DefinitionListItem,
     TaskListItem,
     ListItem,
+    OLStyle,
 )
 from djot.common import (
     Pos,
@@ -117,7 +116,10 @@ class ListHandler(Handler):
                     pos=pos,
                     children=frame.pop_list_item(),
                     loose=frame.is_loose(),
-                    style=frame.style,
+                    style=OLStyle(
+                        ordinal=frame.style.ordinal,
+                        delimiter=frame.style.delimiter,
+                    ),
                     start=list_start
                 )
             case _:
