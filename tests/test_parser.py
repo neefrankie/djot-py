@@ -64,16 +64,6 @@ from djot.parser import (
     render_ast,
 )
 
-def iter_node(node: AstNode):
-    yield node
-    if isinstance(node, HasChildren):
-        for child in node.children:
-            yield from iter_node(child)
-    elif isinstance(node, DefinitionListItem):
-        yield from iter_node(node.term)
-        yield from iter_node(node.definition)
-
-
 class TestParser(unittest.TestCase):
     def test_para(self):
         ast = parse("hi there\nfriend\n\nnew para")
@@ -566,6 +556,40 @@ class TestParser(unittest.TestCase):
                         )
                     ],
                     name='foo'
+                )
+            ]
+        )
+
+        self.assertEqual(ast, expected)
+
+    def test_figure(self):
+        ast = parse("::: figure \n![foo](img.png)\n\n^ figure caption\n:::")
+
+        expected = Doc(
+            references={},
+            footnotes={},
+            children=[
+                Figure(
+                    children=[
+                        Para(
+                            children=[
+                                Image(
+                                    children=[
+                                        Str(text='foo')
+                                    ],
+                                    destination='img.png',
+                                    reference=None,
+                                )
+                            ]
+                        ),
+                        Caption(
+                            children=[
+                                Str(text='figure caption')
+                            ],
+                            kind=CaptionKind.FIGURE
+                        )
+                    ],
+                    
                 )
             ]
         )
