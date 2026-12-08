@@ -57,8 +57,8 @@ def render_ast_node(
             buff.append(f' {k}={stringify(v)}')
 
     buff.append('\n')
-    if isinstance(node, HasChildren) and node.children:
-        for child in node.children:
+    if isinstance(node, HasChildren):
+        for child in node.iter_children():
             render_ast_node(child, buff, indent + 2)
 
 def render_ast(doc: Doc) -> str:
