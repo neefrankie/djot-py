@@ -2,7 +2,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from itertools import count
 import re
-from typing import Dict, Sequence, Set
+from typing import Dict, Iterable, List, NamedTuple, Set
 
 from djot.common import (
     OrdinalKind,
@@ -70,6 +70,10 @@ from djot.ast import (
     get_string_content,
     Visitor,
 )
+
+class NormalElement(NamedTuple):
+    open_tag: str
+    close_tag: str
     
 
 @dataclass(slots=True)
@@ -182,7 +186,7 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         rendered_notes: Dict[str, str] = {} # label to rendered note
 
         for label, fn in notes.items():
-            rendered_notes[label] = self.render_children(fn.children, context)
+            rendered_notes[label] = self.render_children(fn, context)
 
         ordered_footnotes: Dict[int, str] = {
             idx: rendered_notes[label]
@@ -199,7 +203,7 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         result += '</ol>\n</section>\n'
         return result
 
-    def render_tag(
+    def open_tag(
         self, 
         tag: str, 
         node: AstNode, 
@@ -216,39 +220,42 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
 
         return f'<{tag}{attributes}>'
 
-    def render_close_tag(self, tag: str) -> str:
+    def close_tag(self, tag: str) -> str:
         return f'</{tag}>'
 
-    def in_tags[T: AstNode](
-        self, 
+    def normal_tag(
+        self,
         tag: str, 
+        node: AstNode, 
+        extra_attrs: Dict[str, str] | None = None
+    ) -> NormalElement:
+        return NormalElement(
+            open_tag=self.open_tag(tag, node, extra_attrs),
+            close_tag=self.close_tag(tag),
+        )
+
+    def in_tags[T: AstNode](
+        self,
+        wrapper: NormalElement,
         node: HasChildren[T],
         context: HTMLRenderContext,
-        newlines: int, # 0 none, 1 after close, 3 both after open and close
-        extra_attrs: Dict[str, str] | None = None,
-    ) -> str:
-        """
-        Render a node with children.
-        This is why the AST tries to squeeze all children into children field.
-        This way you can handle all children elements in one shot.
-        However, if you want to have more fields to represent various
-        aspects of a container element, this approach won't work.
-        For example, if you put caption and rows of table into separator fields,
-        you cannot use this function to render all children.
-        """
+        newlines: int,
+    ):
         after_open_space = '\n' if newlines >= 2 else ''
         after_close_space = '\n' if newlines >= 1 else ''
 
-        open_tag = self.render_tag(tag, node, extra_attrs)
-        children = self.render_children(node.children, context)
-        return f'{open_tag}{after_open_space}{children}</{tag}>{after_close_space}'
+        children = self.render_children(node, context)
+        return f'{wrapper.open_tag}{after_open_space}{children}{wrapper.close_tag}{after_close_space}'
 
     
-
-    def render_children[T: AstNode](self, children: Sequence[T], context: HTMLRenderContext) -> str:
+    def render_children[T: AstNode](
+        self, 
+        node: HasChildren[T], 
+        context: HTMLRenderContext
+    ) -> str:
         return ''.join(
             self.render_node(child, context)
-            for child in children
+            for child in node.iter_children()
         )
 
     def render(self, doc: Doc) -> str:
@@ -260,7 +267,10 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         return self.visit(node, context)
 
     def doc(self, node: Doc, context: HTMLRenderContext) -> str:
-        result = self.render_children(node.children, context)
+        result = self.render_children(
+            node,
+            context
+        )
         if next(context.next_footnote_index) > 1:
             result += self.render_notes(node.footnotes, context)
 
@@ -268,18 +278,33 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
 
     def para(self, node: Para, context: HTMLRenderContext) -> str:
         if context.loose:
-            return self.in_tags('p', node, context, 1)
+            return self.in_tags(
+                self.normal_tag('p', node), 
+                node, 
+                context, 
+                1
+            )
         else:
-            return f'{self.render_children(node.children, context)}\n'
+            return f'{self.render_children(node, context)}\n'
 
     def heading(self, node: Heading, context: HTMLRenderContext) -> str:
-        return self.in_tags(f'h{node.level}', node, context, 1)
+        return self.in_tags(
+            self.normal_tag(f'h{node.level}', node),
+            node, 
+            context, 
+            1
+        )
 
     def thematic_break(self, node: ThematicBreak, context: HTMLRenderContext) -> str:
-        return f'{self.render_tag('hr', node)}\n'
+        return f'{self.open_tag('hr', node)}\n'
 
     def section(self, node: Section, context: HTMLRenderContext) -> str:
-        return self.in_tags('section', node, context, 2)
+        return self.in_tags(
+            self.normal_tag('section', node), 
+            node, 
+            context, 
+            2
+        )
 
     def div(self, node: Div, context: HTMLRenderContext) -> str:
         if node.name:
@@ -287,34 +312,48 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         else:
             extra_attrs = None
 
-        return self.in_tags('div', node, context, 2, extra_attrs)
+        return self.in_tags(
+            self.normal_tag('div', node, extra_attrs), 
+            node,
+            context,
+            2
+        )
 
     def figure(self, node: Figure, context: HTMLRenderContext) -> str:
-        return self.in_tags('figure', node, context, 2, {'class': 'figure'})
+        return self.in_tags(
+            self.normal_tag('figure', node, {'class': 'figure'}), 
+            node,
+            context,
+            2,
+        )
 
     def code_block(self, node: CodeBlock, context: HTMLRenderContext) -> str:
-        result = ''
-        result += self.render_tag('pre', node)
-        result += '<code'
-        if node.lang:
-            result += f' class="language={self.escape_attribute(node.lang)}"'
+        result: List[str] = []
+        result.append(self.open_tag('pre', node))
 
-        result += '>'
-        result += self.escape(node.text)
-        result += self.render_close_tag('code')
-        result += self.render_close_tag('pre')
-        result += '\n'
-        return result
+        lang = ''
+        if node.lang:
+            lang = f' class="language={self.escape_attribute(node.lang)}"'
+
+        result.append(lang)
+        result.append(self.escape(node.text))
+        result.append(self.close_tag('code'))
+        result.append(self.close_tag('pre'))
+        result.append('\n')
+        return ''.join(result)
 
     def raw_block(self, node: RawBlock, context: HTMLRenderContext) -> str:
-        result = ''
-        result += self.render_tag('pre', node)
         if node.format == 'html':
-            result += node.text
-        return result
+            return node.text
+        return ''
 
     def block_quote(self, node: BlockQuote, context: HTMLRenderContext) -> str:
-        return self.in_tags('blockquote', node, context, 2)
+        return self.in_tags(
+            self.normal_tag('blockquote', node),
+            node,
+            context,
+            2
+        )
 
     def ordered_list(self, node: OrderedList, context: HTMLRenderContext) -> str:
         extra_attrs = {}
@@ -325,34 +364,52 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
             extra_attrs['type'] = node.style.ordinal.value
 
         with context.loose_state(node.loose):
-            return self.in_tags('ol', node, context, 2, extra_attrs)
+            return self.in_tags(
+                self.normal_tag('ol', node, extra_attrs), 
+                node,
+                context,
+                2,
+            )
 
 
     def bullet_list(self, node: BulletList, context: HTMLRenderContext) -> str:
         with context.loose_state(node.loose):
-            return self.in_tags('ul', node, context, 2)
+            return self.in_tags(
+                self.normal_tag('ul', node), 
+                node, 
+                context, 
+                2
+            )
 
     def task_list(self, node: TaskList, context: HTMLRenderContext) -> str:
         with context.loose_state(node.loose):
-            return self.in_tags('ul', node, context, 2, {'class': 'task-list'})
+            return self.in_tags(
+                self.normal_tag('ul', node, {'class': 'task-list'}), 
+                node, 
+                context, 
+                2, 
+                
+            )
 
     def definition_list(self, node: DefinitionList, context: HTMLRenderContext) -> str:
-        return self.in_tags('dl', node, context, 2)
+        return self.in_tags(
+            self.normal_tag('dl', node), 
+            node, 
+            context, 
+            2
+        )
     
-    def table(self, node: Table, context: HTMLRenderContext) -> str:
-        result = self.render_tag('table', node) + '\n'
-        if node.caption:
-            result += self.caption(node.caption, context) + '\n'
-
-        result += self.render_children(node.children, context) + '\n'
-
-        result += self.render_close_tag('table') + '\n'
-        
-        return result
+    def table(self, node: Table, context: HTMLRenderContext) -> str:        
+        return self.in_tags(
+            self.normal_tag('table', node),
+            node,
+            context,
+            2
+        )
 
     def str_(self, node: Str, context: HTMLRenderContext) -> str:
         if node.attributes:
-            return f'{self.render_tag("span", node)}{self.escape(node.text)}</span>'
+            return f'{self.open_tag("span", node)}{self.escape(node.text)}</span>'
         else:
             return self.escape(node.text)
 
@@ -369,28 +426,18 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         return self.escape(f':{node.alias}:')
 
     def verbatim(self, node: Verbatim, context: HTMLRenderContext) -> str:
-        result = self.render_tag('code', node)
-        result += self.escape(node.text)
-        result += self.render_close_tag('code')
-        return result
+        return f'{self.open_tag('code', node)}{self.escape(node.text)}{self.close_tag('code')}'
 
     def raw_inline(self, node: RawInline, context: HTMLRenderContext) -> str:
-        result = ''
         if node.format == 'html':
-            result += node.text
-        return result
+            return node.text
+        return ''
 
     def inline_math(self, node: InlineMath, context: HTMLRenderContext) -> str:
-        result = self.render_tag('span', node, {'class': 'math inline'})
-        result += f'\\({self.escape(node.text)}\\)'
-        result += self.render_close_tag('span')
-        return result
+        return f'{self.open_tag('span', node, {'class': 'math inline'})}\\({self.escape(node.text)}\\){self.close_tag('span')}'
 
     def display_math(self, node: DisplayMath, context: HTMLRenderContext) -> str:
-        result = self.render_tag('span', node, {'class': 'math display'})
-        result += f'\\[{self.escape(node.text)}\\]'
-        result += self.render_close_tag('span')
-        return result
+        return f'{self.open_tag('span', node, {'class': 'math display'})}\\[{self.escape(node.text)}\\]{self.close_tag('span')}'
 
     def url(self, node: Url, context: HTMLRenderContext) -> str:
         return self._url_email(node)
@@ -406,19 +453,14 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         else:
             extra_attr['href'] = node.text
 
-        result  += self.render_tag('a', node, extra_attr)
-        result += self.escape(node.text)
-        result += self.render_close_tag('a')
-        return result
+        return f'{self.open_tag('a', node, extra_attr)}{self.escape(node.text)}{self.close_tag('a')}'
 
     def footnote_reference(self, node: FootnoteReference, context: HTMLRenderContext) -> str:
         label = node.text
         index = context.get_foonote_id(label)
         extra_attrs = context.footnote_reference_attrs(label, index)
-        result = self.render_tag('a', node, extra_attrs)
-        result += f'<sup>{self.escape(str(index))}</sup></a>'
-
-        return result
+        
+        return f'{self.open_tag('a', node, extra_attrs)}<sup>{self.escape(str(index))}</sup></a>'
 
 
     def smart_punctuation(self, node: SmartPunctuation, context: HTMLRenderContext) -> str:
@@ -439,10 +481,20 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
                 return "–"
 
     def emph(self, node: Emph, context: HTMLRenderContext) -> str:
-        return self.in_tags('em', node, context, 0)
+        return self.in_tags(
+            self.normal_tag('em', node),
+            node,
+            context,
+            0
+        )
 
     def strong(self, node: Strong, context: HTMLRenderContext) -> str:
-        return self.in_tags('strong', node, context, 0)
+        return self.in_tags(
+            self.normal_tag('strong', node),
+            node,
+            context,
+            0
+        )
 
     def link(self, node: Link, context: HTMLRenderContext) -> str:
         return self._link_image(node, context)
@@ -480,42 +532,82 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
                     extra_attr['href'] = dest
 
         if node.tag == 'image':
-            return self.render_tag('img', node, extra_attr)
+            return self.open_tag('img', node, extra_attr)
         else:
-            return self.in_tags('a', node, context, 0, extra_attr)
+            return self.in_tags(
+                self.normal_tag('a', node, extra_attr),
+                node,
+                context,
+                0,
+            )
 
     def span(self, node: Span, context: HTMLRenderContext) -> str:
-        return self.in_tags('span', node, context, 0)
+        return self.in_tags(
+            self.normal_tag('span', node),
+            node,
+            context,
+            0
+        )
 
     def mark(self, node: Mark, context: HTMLRenderContext) -> str:
-        return self.in_tags('mark', node, context, 0)
+        return self.in_tags(
+            self.normal_tag('mark', node),
+            node,
+            context,
+            0
+        )
 
     def superscript(self, node: Superscript, context: HTMLRenderContext) -> str:
-        return self.in_tags('sup', node, context, 0)
+        return self.in_tags(
+            self.normal_tag('sup', node), 
+            node, 
+            context,
+            0
+        )
 
     def subscript(self, node: Subscript, context: HTMLRenderContext) -> str:
-        return self.in_tags('sub', node, context, 0)
+        return self.in_tags(
+            self.normal_tag('sub', node),
+            node,
+            context,
+            0
+        )
 
     def insert(self, node: Insert, context: HTMLRenderContext) -> str:
-        return self.in_tags('ins', node, context, 0)
+        return self.in_tags(
+            self.normal_tag('ins', node),
+            node,
+            context,
+            0
+        )
 
     def delete(self, node: Delete, context: HTMLRenderContext) -> str:
-        return self.in_tags('del', node, context, 0)
+        return self.in_tags(
+            self.normal_tag('del', node),
+            node,
+            context,
+            0
+        )
 
     def double_quoted(self, node: DoubleQuoted, context: HTMLRenderContext) -> str:
         result = "“"
-        result += self.render_children(node.children, context)
+        result += self.render_children(node, context)
         result += "”"
         return result
 
     def single_quoted(self, node: SingleQuoted, context: HTMLRenderContext) -> str:
         result = "‘"
-        result += self.render_children(node.children, context)
+        result += self.render_children(node, context)
         result += "’"
         return result
 
     def list_item(self, node: ListItem, context: HTMLRenderContext) -> str:
-        return self.in_tags('li', node, context, 2)
+        return self.in_tags(
+            self.normal_tag('li', node),
+            node, 
+            context, 
+            2
+        )
 
     def task_list_item(self, node: TaskListItem, context: HTMLRenderContext) -> str:
         result = '<li>\n'
@@ -524,8 +616,8 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         else:
             result += '<input disabled="" type="checkbox">'
 
-        result += self.render_children(node.children, context)
-        result += self.render_close_tag('li')
+        result += self.render_children(node, context)
+        result += self.close_tag('li')
         result += '\n'
         return result
 
@@ -535,13 +627,28 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         return result
 
     def term(self, node: Term, context: HTMLRenderContext) -> str:
-        return self.in_tags('dt', node, context, 2)
+        return self.in_tags(
+            self.normal_tag('dt', node), 
+            node, 
+            context, 
+            2
+        )
     
     def definition(self, node: Definition, context: HTMLRenderContext):
-        return self.in_tags('dd', node, context, 2)
+        return self.in_tags(
+            self.normal_tag('dd', node), 
+            node, 
+            context, 
+            2
+        )
 
     def row(self, node: Row, context: HTMLRenderContext) -> str:
-        return self.in_tags('tr', node, context, 2)
+        return self.in_tags(
+            self.normal_tag('tr', node), 
+            node, 
+            context, 
+            2
+        )
 
     def cell(self, node: Cell, context: HTMLRenderContext):
         cell_attr: Dict[str, str] = {}
@@ -549,15 +656,30 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
             cell_attr['style'] = f'text-align: {node.align.value}'
 
         tag = 'th' if node.head else 'td'
-        return self.in_tags(tag, node, context, 1, cell_attr)
+        return self.in_tags(
+            self.normal_tag(tag, node,  cell_attr), 
+            node,
+            context,
+            1,
+        )
 
     def caption(self, node: Caption, context: HTMLRenderContext) -> str:
         result = ''
         match node.kind:
             case CaptionKind.FIGURE:
-                result += self.in_tags('figcaption', node, context, 2)
+                result += self.in_tags(
+                    self.normal_tag('figcaption', node), 
+                    node,
+                    context, 
+                    2
+                )
             case CaptionKind.TABLE:
-                result += self.in_tags('caption', node, context, 1)
+                result += self.in_tags(
+                    self.normal_tag('caption', node),
+                    node, 
+                    context, 
+                    1
+                )
         return result
 
     def footnote(self, node: Footnote, context: HTMLRenderContext) -> str:
