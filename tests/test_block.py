@@ -409,8 +409,6 @@ class TestEventParser(unittest.TestCase):
             Event.str(25, 29),
             Event.exit(Range(30, 30), BlockContainer.PARA),
         ]
-        for e in actual:
-            print(e)
         self.assertEqual(actual, expected)
 
     def test_footnotes(self):
@@ -536,10 +534,6 @@ class TestParsingTable(unittest.TestCase):
             Event.exit(Range(11, 11), InlineContainer.TABLE_CELL),
             Event.exit(Range(12, 12), BlockContainer.TABLE_ROW),
         ]
-
-        # if actual is not None:
-        #     for e in actual:
-        #         print(e)
 
         self.assertEqual(actual, expected)
 
