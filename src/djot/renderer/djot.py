@@ -6,7 +6,6 @@ from typing import List
 
 from djot.common import (
     Alignment,
-    format_number,
 )
 from djot.logger import logger
 
@@ -71,6 +70,8 @@ from djot.ast import (
     get_string_content,
     Visitor,
 )
+
+from .list_number import format_number
 
 PATT_DJOT_PUNCT = re.compile(r"""([~`'"${}\[\]^<>\\*_|]|-(?=-)|!(?=\[)|\.(?=\.))""")
 PATT_LEADING_HASH = re.compile(r'^#')
