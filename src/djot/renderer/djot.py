@@ -760,7 +760,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         pass
 
     def non_breaking_space(self, node: NonBreakingSpace, context: DjotLayoutState) -> None:
-        context.lit('\\')
+        context.lit('\\ ')
 
     def symb(self, node: Symb, context: DjotLayoutState) -> None:
         context.lit(f':{node.alias}:')
