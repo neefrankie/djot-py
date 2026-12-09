@@ -78,6 +78,7 @@ PATT_LEADING_HASH = re.compile(r'^#')
 
 # Equivalent to JS regex `\w`, or [A-Za-z0-9_]
 WORD_CHARS = frozenset(string.ascii_letters + string.digits + '_')
+SPACE_CR_LF = frozenset(' \r\n')
 
 def escape(s: str, starting_new_block: bool) -> str:
     # Add \ to djot puntucations.
@@ -138,8 +139,8 @@ def verbatim_delim(node: HasText, minticks: int) -> str:
     return '`' * numtick
 
 def is_indent_or_newline(s: str) -> bool:
-    """等价于 JS 中的 /^[ \\r\\n]+$/。"""
-    return bool(s) and all(ch in (" ", "\r", "\n") for ch in s)
+    """Equivalent to /^[ \\r\\n]+$/ in JS implementation"""
+    return bool(s) and all(ch in SPACE_CR_LF for ch in s)
     
 
 @dataclass(slots=True)
