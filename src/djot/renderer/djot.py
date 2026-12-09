@@ -513,7 +513,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         self.render_children(node, context)
         
         context.reset_prefixes()
-        context.cr()
+        context.cr() # add newline at EOF
 
         if node.references:
             context.cr()
