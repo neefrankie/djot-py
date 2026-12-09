@@ -127,10 +127,10 @@ def create_leaf_node(state: BuildingState, ctx: DocumentContext, event: Event) -
             state.top_frame.cache_text('\n')
             return None
         case InlineLeaf.ESCAPE:
-            # In other mode, simpl drop the escape char.
-            if state.mode == Mode.NORMAL:
+            if state.mode == Mode.VERBATIM:
                 state.top_frame.cache_text('\\')
 
+            # In other mode, simply drop the escape char.
             return None
 
         case InlineLeaf.HARD_BREAK:
