@@ -95,7 +95,6 @@ class BuildingState:
     
     # 纯文本缓冲（Verbatim/CodeBlock 等专用）
     mode: Mode = Mode.NORMAL
-    text_buffer: list[str] = field(default_factory=list)
 
     references: Dict[str, Reference] = field(default_factory=dict)
     auto_references: Dict[str, Reference] = field(default_factory=dict)
