@@ -58,7 +58,7 @@ class Frame:
     auto_attributes: AttrBuilder = field(default_factory=AttrBuilder)
 
     # Accumulate plain text for verbatim/reference, etc.
-    text_buffer: Optional[List[str]] = None
+    text_buffer: List[str] = field(default_factory=list)
     
     @property
     def last_child(self) -> Optional[AstNode]:
@@ -79,10 +79,7 @@ class Frame:
     def set_auto_id(self, val: str):
         self.auto_attributes['id'] = val
 
-    def cache_text(self, text: str):
-        if self.text_buffer is None:
-            self.text_buffer = []
-        
+    def cache_text(self, text: str):        
         self.text_buffer.append(text)
     
     def get_children_text(self) -> str:
