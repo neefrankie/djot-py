@@ -71,13 +71,14 @@ class TestInlineParser(unittest.TestCase):
             Event.nbsp(5, 5),
             Event.str(6, 6),
             Event.str(7, 7),
+            # NOTE: position 8 is a space before hard break, so it is removed.
             Event.escape(9, 9),
             Event.hardbreak(10, 10)
         ]
 
         self.assertEqual(parser.get_matches(), expected)
 
-    def test_autolinks(self):
+    def test_auto_url(self):
         parser = InlineParser(
             cursor=Cursor('<http://example.com?foo=bar&baz=&amp;x2>'),
             
@@ -93,7 +94,7 @@ class TestInlineParser(unittest.TestCase):
 
         self.assertEqual(parser.get_matches(), expected)
 
-    def test_email_autolinks(self):
+    def test_auto_email(self):
             parser = InlineParser(
                 cursor=Cursor('<me@example.com>'),
                 
@@ -400,7 +401,7 @@ class TestInlineParser(unittest.TestCase):
 
         self.assertEqual(parser.get_matches(), expected)
 
-    def test_note_reference(self):
+    def test_footenote_reference(self):
         parser = InlineParser(
             cursor=Cursor('[^ref]'),
             

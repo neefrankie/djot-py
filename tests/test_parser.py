@@ -5,8 +5,6 @@ from djot.ast import (
     Para,
     Str,
     SoftBreak,
-    AstNode,
-    HasChildren,
     Heading,
     BlockQuote,
     Emph,
@@ -47,13 +45,12 @@ from djot.ast import (
     Image,
     Symb,
     FootnoteReference,
+    OLStyle,
 )
 from djot.common import (
     Pos,
     SourceLoc,
     Alignment,
-)
-from djot.common.list_style import (
     OrdinalKind,
     OrderedListDelimiter,
     OrderedListStyle,
@@ -64,7 +61,7 @@ from djot.parser import (
     render_ast,
 )
 
-class TestParser(unittest.TestCase):
+class TestParseBlock(unittest.TestCase):
     def test_para(self):
         ast = parse("hi there\nfriend\n\nnew para")
         #            012345678 9012345 6 78901234
@@ -431,8 +428,8 @@ class TestParser(unittest.TestCase):
                     loose=False
                 ),
                 OrderedList(
-                    style=OrderedListStyle(
-                        ordinals=[OrdinalKind.DECIMAL],
+                    style=OLStyle(
+                        ordinal=OrdinalKind.DECIMAL,
                         delimiter=OrderedListDelimiter.PERIOD
                     ),
                     children=[
@@ -450,8 +447,8 @@ class TestParser(unittest.TestCase):
                     start=1,
                 ),
                 OrderedList(
-                    style=OrderedListStyle(
-                        ordinals=[OrdinalKind.ROMAN_LOWER],
+                    style=OLStyle(
+                        ordinal=OrdinalKind.ROMAN_LOWER,
                         delimiter=OrderedListDelimiter.TWO_PARENS
                     ),
                     children=[
@@ -629,6 +626,8 @@ class TestParser(unittest.TestCase):
         )
 
         self.assertEqual(ast, expected)
+
+class TestParseInline(unittest.TestCase):
 
     def test_verbatim(self):
         ast = parse("x ``` hello ``there ``` x")
@@ -1213,8 +1212,6 @@ class TestParser(unittest.TestCase):
 """
 
         self.assertEqual(actual, expected)
-
-
 
     
 if __name__ == '__main__':
