@@ -1,4 +1,5 @@
 from dataclasses import fields, is_dataclass
+from enum import Enum
 from typing import List, Set
 import json
 
@@ -20,21 +21,30 @@ OMIT_FIELDS: Set[str] = {
     'references',
     'auto_references',
     'footnotes',
+    'term',
+    'definition',
+    'caption',
 }
 
+class EnumEncoder(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, Enum):
+            return o.name
+        return super().default(o)
+    
 def stringify(x: object) -> str:
     # 转为 JSON 字符串
-    json_str = json.dumps(x, ensure_ascii=False)
+    json_str = json.dumps(x, ensure_ascii=False, cls=EnumEncoder)
     
     # 如果 JSON 字符串中真的出现了“反斜杠+真实换行符”的组合，
     # 把它替换为“反斜杠+字母n”（即 \n 的字面量）
     return json_str.replace("\\\n", "\\n")
 
 def render_ast_node(
-        node: AstNode, 
-        buff: List[str],
-        indent: int
-    ):
+    node: AstNode, 
+    buff: List[str],
+    indent: int
+):
     buff.append(' ' * indent)
     if indent > 128:
         buff.append("(((DEEPLY NESTED CONTENT OMITTED)))\n")
