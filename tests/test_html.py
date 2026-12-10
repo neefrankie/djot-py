@@ -244,7 +244,6 @@ Figure 1</figcaption>
         actual = render_html(doc)
         self.assertEqual(actual, expected)
 
-
 class TestInlineNode(unittest.TestCase):
     def test_verbatim(self):
         text = "x ``` hello ``there ``` x"
@@ -252,7 +251,23 @@ class TestInlineNode(unittest.TestCase):
         doc = parse(text)
         actual = render_html(doc)
         self.assertEqual(actual, expected)
-        
+
+    def test_inline_math(self):
+        text = "Einstein derived $`e=mc^2`"
+        expected = '<p>Einstein derived <span class="math inline">\\(e=mc^2\\)</span></p>\n'
+        doc = parse(text)
+        actual = render_html(doc)
+        self.assertEqual(actual, expected)
+
+    def test_display_math(self):
+        text = "Pythagoras proved\n$$` x^n + y^n = z^n `"
+        expected = """
+<p>Pythagoras proved
+<span class="math display">\\[ x^n + y^n = z^n \\]</span></p>
+""".lstrip()
+        doc = parse(text)
+        actual = render_html(doc)
+        self.assertEqual(actual, expected)
 
 
     def test_escaped(self):
@@ -396,11 +411,25 @@ class TestInlineNode(unittest.TestCase):
 
     def test_footnote_reference(self):
         text = '[^ref]\n\n[^ref]: footnote text'
-        expected = '<p><a id="fnref0" href="#fn0" role="doc-noteref"><sup>0</sup></a></p>\n'
+        expected = """
+<p><a id="fnref1" href="#fn1" role="doc-noteref"><sup>1</sup></a></p>
+<section role="doc-endnotes">
+<hr>
+<ol>
+<li id="fn1">
+<p>footnote text<a href="#fnref1" role="doc-backlink">↩︎</a></p></li>
+</ol>
+</section>
+""".lstrip()
         doc = parse(text)
         actual = render_html(doc)
-        # self.assertEqual(actual, expected)
-        print(actual)
+        self.assertEqual(actual, expected)
+
+        
+
+def debug_string(s: str) -> None:
+    for ch in s:
+        print(repr(ch), hex(ord(ch)))
 
 if __name__ == '__main__':
     unittest.main()
