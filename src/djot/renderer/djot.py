@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from enum import Enum, auto
 import re
 import string
 from typing import List
@@ -14,8 +15,7 @@ from djot.ast import (
     HasText,
     HasChildren,
     InlineNode,
-    is_block,
-    is_inline,
+    BlockNode,
     Doc,
     Reference,
     Footnote,
@@ -80,6 +80,19 @@ PATT_LEADING_HASH = re.compile(r'^#')
 WORD_CHARS = frozenset(string.ascii_letters + string.digits + '_')
 SPACE_CR_LF = frozenset(' \r\n')
 
+class AttrPlacement(Enum):
+    BEFORE_BLOCK = auto()
+    AFTER_INLINE = auto()
+
+def attr_placement(node: AstNode) -> AttrPlacement:
+    """按节点类型决定属性放块前还是行内后。"""
+    return (
+        AttrPlacement.BEFORE_BLOCK
+        if isinstance(node, BlockNode)
+        else AttrPlacement.AFTER_INLINE
+    )
+
+
 def escape(s: str, starting_new_block: bool) -> str:
     # Add \ to djot puntucations.
     s = PATT_DJOT_PUNCT.sub(r'\\\1', s)
@@ -93,17 +106,17 @@ def is_whitespace(node: InlineNode) -> bool:
     return isinstance(node, (SoftBreak, HardBreak))
 
 def begins_with_whitespace[T: InlineNode](node: HasChildren[T]) -> bool:
-    first_child = next(node.iter_children(), None)
+    first_child = node.first_child()
     return (
         first_child is not None
         and is_whitespace(first_child)
     )
 
 def ends_with_whitespace[T: InlineNode](node: HasChildren[T]) -> bool:
-    first_child = next(node.iter_children(), None)
+    last_child = node.last_child()
     return (
-        first_child is not None
-        and is_whitespace(first_child)
+        last_child is not None
+        and is_whitespace(last_child)
     )
 
 PATT_BACKTICK = re.compile(r'(`+)')
@@ -141,7 +154,14 @@ def verbatim_delim(node: HasText, minticks: int) -> str:
 def is_indent_or_newline(s: str) -> bool:
     """Equivalent to /^[ \\r\\n]+$/ in JS implementation"""
     return bool(s) and all(ch in SPACE_CR_LF for ch in s)
-    
+
+def is_wrap_barrier(s: str) -> bool:
+    """Equivalent to /^[ \\r\\n]+$/ in JS implementation, plus hard line breaks."""
+    if not s:
+        return False
+    if s == "\\\n":
+        return True
+    return all(ch in SPACE_CR_LF for ch in s)
 
 @dataclass(slots=True)
 class DjotLayoutState:
@@ -163,6 +183,7 @@ class DjotLayoutState:
     prefixes: List[str] = field(default_factory=list)
     prefix_end_col: int = 0
 
+    # control whether a cr should be added at line end
     is_line_start: bool = True
     # How many characters are written on the current line
     column: int = 0
@@ -179,6 +200,10 @@ class DjotLayoutState:
     def reset_prefixes(self):
         self.prefixes = []
 
+    @property
+    def is_on_prefix(self) -> bool:
+        return self.column == self.prefix_end_col
+
     def starting_new_block(self) -> bool:
         return (
             self.column == 0
@@ -188,13 +213,10 @@ class DjotLayoutState:
     def blankline(self, on: bool = True):
         self.needs_blankline = on
 
-    def advance(self, n: int):
-        self.column += n
-        self.is_line_start = False
-
     def lit(self, s: str):
         self.buffer.append(s)
-        self.advance(len(s))
+        self.column += len(s)
+        self.is_line_start = False
 
     def lit_lines(self, s: str):
         lns = s.splitlines()
@@ -221,7 +243,7 @@ class DjotLayoutState:
         # For example, when adding multiple paragraph in blockquote:
         # Suppose we are at '> '. To add a new line, it should
         # become '>\n'
-        if self.prefix_end_col == self.column:
+        if self.is_on_prefix:
             self._trim_trailing_space()
         
         self._add_newline()
@@ -270,15 +292,21 @@ class DjotLayoutState:
         # \n
         # >
         if self.prefixes:
-            for last in self.prefixes:
-                self.buffer.append(last)
-                self.column += len(last)
-            self.prefix_end_col = self.column
+            self._add_prefix()
 
         self.is_line_start = True
 
+    def _add_prefix(self):
+        for last in self.prefixes:
+            self.buffer.append(last)
+            self.column += len(last)
+        
+        # align prefix_end_col to current column
+        # so that next call of newline() could 
+        # remove any possible trailing space
+        self.prefix_end_col = self.column
+
     def do_blank_lines(self):
-        logger.debug(f'do_blank_lines: {self.needs_blankline}')
         # This method is called before rendering a node.
         # Only block node turns needs_blankline to True
         # after finishing rendering, which instructs
@@ -334,6 +362,9 @@ class DjotLayoutState:
 
     @contextmanager
     def no_wrap(self):
+        """
+        Disable wrapping temporarily when rending table.
+        """
         old_wrap_width = self.wrap_width
         self.wrap_width = -1
         try:
@@ -349,12 +380,22 @@ class DjotLayoutState:
         self.lit(' ')
 
     def soft_break(self):
-        if self.wrap_width >= 0:
-            self.newline()
-        else:
-            self.space()
+        # If wrap_width > 0,
+        if self.wrap_width > 0:
+            self.wrap()
+            self.lit(' ')
+        elif self.wrap_width == 0: # output as is.
+            self.newline() # trim trailing spaces if at prefix position, and then add newline.
+        else: # newline char is turned to a space.
+            self.lit(' ') # wrap_width==-1 will only add space.
 
-    def is_trailing_word(self) -> bool:
+    def hard_break(self):
+        self.wrap() # try to wrap previous text if possible.
+        self.lit('\\') # add escape.
+        self._add_newline() # add newline and any leading prefixes for next line.
+            
+
+    def is_previous_word_char(self) -> bool:
         if not self.buffer:
             return False
         
@@ -378,9 +419,10 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
 
     def _needs_braces(self, node: HasChildren, ctx: DjotLayoutState) -> bool:
         return (
-            begins_with_whitespace(node)
-            or ends_with_whitespace(node)
-            or ctx.is_trailing_word()
+            # Does the first two cases exist?
+            begins_with_whitespace(node) # *\nStrong*
+            or ends_with_whitespace(node) # *Strong\n*
+            or ctx.is_previous_word_char() # H~2~O, H is word char before inline markup.
         )
 
     def _render_attributes(self, node: AstNode, ctx: DjotLayoutState):
@@ -392,10 +434,11 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         ctx.lit('{')
 
         is_first = True
+        is_before_block = (attr_placement(node) == AttrPlacement.BEFORE_BLOCK)
 
         # If block attributes needs to wrap,
         # it should have a space at line start.
-        if is_block(node):
+        if is_before_block:
             ctx.push_prefix(' ')
 
         for key, val in attr.items():
@@ -421,7 +464,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
 
             is_first = False
 
-        if is_block(node):
+        if is_before_block:
             ctx.pop_prefix()
 
         ctx.lit('}')
@@ -474,37 +517,51 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
 
             ctx.lit('|')
 
-        ctx.cr()
-
     def render(self, doc: Doc) -> str:
         ctx = DjotLayoutState(wrap_width=self.wrap_width)
         self.render_node(doc, ctx)
         return ''.join(ctx.buffer)
 
-    def render_children[T: AstNode](self, node: HasChildren[T], ctx: DjotLayoutState):
-        not_block = False
-        for i, child in enumerate(node.iter_children()):
-            if i == 0:
-                not_block = (not is_block(child))
+    def render_children(self, node: HasChildren[AstNode], ctx: DjotLayoutState):
+        for child in node.iter_children():
             self.render_node(child, ctx)
 
-        # try wrap inline content
-        if not_block:
+        # Wrap HasChildren[InlineNode]
+        # For Table, it's first child is caption. Should wrapping allowed?
+        # For Figure, if it's first child is Caption, it is meaningless
+        # to wrap figcaption itself. However, Caption's children should
+        # allow wrapping.
+
+        # A problem with original implementation is it will wrap long text in link text,
+        # producing results like:
+        # 
+        # [Sed ut perspiciatis unde
+        # omnis iste natus error sit
+        # voluptatem accusantium
+        # doloremque laudantium, totam
+        # rem aperiam, eaque ipsa quae
+        # ab illo inventore veritatis
+        # superlongunbreakablewordthatwontfitononeline.](url)
+
+        # first_child = node.first_child()
+        # if first_child and not is_block(first_child):
+        if node.can_wrap_children():
+            # Table elements won't trigger this because
+            # wrapping is temporarily disabled for table.
             ctx.wrap()
 
     def render_node(self, node: AstNode, ctx: DjotLayoutState):
-        logger.debug(f'Will render {node.tag}')
-
         ctx.do_blank_lines()
 
-        if node.attributes and is_block(node):
+        if node.attributes and attr_placement(node) == AttrPlacement.BEFORE_BLOCK:
             self._render_attributes(node, ctx)
             ctx.cr()
 
         self.visit(node, ctx)
 
-        if node.attributes and is_inline(node):
+        if node.attributes and attr_placement(node) == AttrPlacement.AFTER_INLINE:
             self._render_attributes(node, ctx)
+
 
     def fallback(self, node: AstNode, context: DjotLayoutState) -> None:
         raise Exception(f'No renderer defined  for node type {node.tag}')
@@ -513,7 +570,10 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         self.render_children(node, context)
         
         context.reset_prefixes()
-        context.cr() # add newline at EOF
+        # add newline at EOF.
+        # However, if there's already a newline char at end,
+        # no newline will be added.
+        context.cr() 
 
         if node.references:
             context.cr()
@@ -673,11 +733,12 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
             if i > 0:
                 context.newline()
             context.lit(':')
-            context.blankline(False)
+            context.blankline(False) # ensure Term is rendered on the same line as :
             context.space()
             context.push_prefix(' ' * 2)
             self.render_children(item, context)
             context.pop_prefix()
+
 
     def table(self, node: Table, context: DjotLayoutState) -> None:
         caption = node.caption
@@ -689,6 +750,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
             if not row.head and i > 0 and rows[i-1].head:
                 # Use cell's alignment info fo head row's.
                 self._render_separator(rows[i-1], context)
+                context.cr()
 
             for j, cell in enumerate(row.children):
                 if j == 0:
@@ -707,8 +769,10 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         # In case the last row is head.
         if rows and rows[-1].head:
             self._render_separator(rows[-1], context)
+            context.cr()
 
         if caption and caption.children:
+            context.newline()
             self.render_node(caption, context)
 
         context.blankline()
@@ -756,8 +820,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         context.soft_break()
 
     def hard_break(self, node: HardBreak, context: DjotLayoutState) -> None:
-        # TODO: why not implement this?
-        pass
+        context.hard_break()
 
     def non_breaking_space(self, node: NonBreakingSpace, context: DjotLayoutState) -> None:
         context.lit('\\ ')
@@ -799,6 +862,18 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         self._render_inline_container(node, context, '*')
 
     def link(self, node: Link, context: DjotLayoutState) -> None:
+        """
+        Render link.
+
+        Problems here: if link text is very long and wrap_width enabled,
+        the link text might be wrapped. Even if you temporarily disabled
+        wrapping here, following rendering method might trigger wrapping
+        and find a break point inside the link text unless you could
+        push the whole link as a single unit into buffer.
+        A solution could use a in_link_text flag, and lit() save text fragments
+        into a temporary buffer when in_link_text is true, and push the temporary
+        buffer into global buffer upon exiting.
+        """
         context.lit('[')
         self.render_children(node, context)
         context.lit(']')
@@ -872,7 +947,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
 
     def term(self, node: Term, context: DjotLayoutState) -> None:
         self.render_children(node, context)
-        context.blankline()
+        context.blankline() # after Term, add a newline before rendering definition.
 
     def definition(self, node: Definition, context: DjotLayoutState) -> None:
         self.render_children(node, context)
@@ -884,7 +959,6 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         pass
 
     def caption(self, node: Caption, context: DjotLayoutState) -> None:
-        context.newline()
         context.lit('^ ')
         context.blankline(False)
         context.push_prefix('  ')
