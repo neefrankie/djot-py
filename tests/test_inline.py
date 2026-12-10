@@ -53,6 +53,51 @@ class TestInlineParser(unittest.TestCase):
 
         self.assertEqual(parser.get_matches(), expected)
 
+    def test_inline_math(self):
+        text = "Einstein derived $`e=mc^2`"
+        #       01234567890123456789012345
+        parser = InlineParser(cursor=Cursor(text))
+        parser.feed(0, 25)
+        actual = parser.get_matches()
+
+        expected = [
+            Event.str(0, 16),
+            Event.enter(Range(17, 18), VerbatimKind.INLINE_MATH),
+            Event.str(19, 19),
+            Event.str(20, 20),
+            Event.str(21, 22),
+            Event.str(23, 23),
+            Event.str(24, 24),
+            Event.exit(Range(25, 25), VerbatimKind.INLINE_MATH),
+        ]
+        self.assertEqual(actual, expected)
+
+    def test_display_math(self):
+        text = "Pythagoras proved\n$$` x^n + y^n = z^n `"
+        #       0123456789012345678901234567890123456789
+        parser = InlineParser(cursor=Cursor(text))
+        parser.feed(0, 39)
+        actual = parser.get_matches()
+
+        expected = [
+            Event.str(0, 16),
+            Event.softbreak(17, 17),
+            Event.enter(Range(18, 20), VerbatimKind.DISPLAY_MATH),
+            Event.str(21, 22),
+            Event.str(23, 23),
+            Event.str(24, 25),
+            Event.str(26, 26),
+            Event.str(27, 28),
+            Event.str(29, 29),
+            Event.str(30, 31),
+            Event.str(32, 32),
+            Event.str(33, 34),
+            Event.str(35, 35),
+            Event.str(36, 37),
+            Event.exit(Range(38, 38), VerbatimKind.DISPLAY_MATH),
+        ]
+        self.assertEqual(actual, expected)
+
     def test_escaped(self):
         text = '\\"\\*\\ \\a \\\n'
         #        01 23 45 678 90

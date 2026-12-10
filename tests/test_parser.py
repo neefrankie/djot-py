@@ -28,6 +28,9 @@ from djot.ast import (
     Section,
     Footnote,
     Verbatim,
+    RawInline,
+    InlineMath,
+    DisplayMath,
     NonBreakingSpace,
     HardBreak,
     Url,
@@ -649,6 +652,36 @@ class TestParseInline(unittest.TestCase):
         )
 
         self.assertEqual(ast, expected)
+
+    def test_inline_math(self):
+        doc = parse("Einstein derived $`e=mc^2`")
+        expected = Doc(
+            children=[
+                Para(
+                    children=[
+                        Str(text='Einstein derived '),
+                        InlineMath(text='e=mc^2')
+                    ]
+                ),
+            ]
+        )
+        self.assertEqual(doc, expected)
+
+    def test_display_math(self):
+        doc = parse("Pythagoras proved\n$$` x^n + y^n = z^n `")
+        expected = Doc(
+            children=[
+                Para(
+                    children=[
+                        Str(text='Pythagoras proved'),
+                        SoftBreak(),
+                        DisplayMath(text=' x^n + y^n = z^n ')
+                    ]
+                )
+            ]
+        )
+
+        self.assertEqual(doc, expected)
 
     def test_escaped(self):
         ast = parse('\\"\\*\\ \\a \\\n')
