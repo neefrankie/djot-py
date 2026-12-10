@@ -695,6 +695,20 @@ class TestInlineNode(unittest.TestCase):
         actual = render_djot(doc)
         self.assertEqual(actual, expected)
 
+    def test_inline_math(self):
+        text = "Einstein derived $`e=mc^2`"
+        expected = "Einstein derived $`e=mc^2`\n"
+        doc = parse(text)
+        actual = render_djot(doc)
+        self.assertEqual(actual, expected)
+
+    def test_block_math(self):
+        text = "Pythagoras proved\n$$` x^n + y^n = z^n `"
+        expected = "Pythagoras proved\n$$` x^n + y^n = z^n `\n"
+        doc = parse(text)
+        actual = render_djot(doc)
+        self.assertEqual(actual, expected)
+
 
     def test_escaped(self):
         text = '\\"\\*\\ \\a \\\n'
