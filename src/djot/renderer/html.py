@@ -2,7 +2,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from itertools import count
 import re
-from typing import Dict, Iterable, List, NamedTuple, Set
+from typing import Dict, List, NamedTuple, Set
 
 from djot.common import (
     OrdinalKind,
@@ -74,7 +74,9 @@ from djot.ast import (
 class NormalElement(NamedTuple):
     open_tag: str
     close_tag: str
-    
+
+def default_counter():
+    return count(1)
 
 @dataclass(slots=True)
 class HTMLRenderContext:
@@ -83,7 +85,7 @@ class HTMLRenderContext:
     # This is used to solve the problem of a foonote definition
     # referenced at multiple places.
     footnote_index: Dict[str, int] = field(default_factory=dict)
-    next_footnote_index: count = field(default_factory=count)
+    next_footnote_index: count = field(default_factory=default_counter)
     fnref_id_emitted: Set[str] = field(default_factory=set)
     references: Dict[str, Reference] = field(default_factory=dict)
 
@@ -271,6 +273,7 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
             node,
             context
         )
+        
         if next(context.next_footnote_index) > 1:
             result += self.render_notes(node.footnotes, context)
 
@@ -335,7 +338,7 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         if node.lang:
             lang = f' class="language={self.escape_attribute(node.lang)}"'
 
-        result.append(lang)
+        result.append(f'<code{lang}>')
         result.append(self.escape(node.text))
         result.append(self.close_tag('code'))
         result.append(self.close_tag('pre'))
@@ -446,7 +449,6 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         return self._url_email(node)
 
     def _url_email(self, node: Url | Email) -> str:
-        result = ''
         extra_attr: Dict[str, str] = {}
         if node.tag == 'email':
             extra_attr['href'] = f'mailto:{node.text}'
