@@ -21,6 +21,8 @@ from .block import (
     Section,
     Div,
     Figure,
+    Caption,
+    CaptionKind,
     CodeBlock,
     RawBlock,
     BlockQuote,
@@ -42,10 +44,6 @@ from .list import (
 from .table import (
     Row,
     Cell,
-)
-from .caption import (
-    Caption,
-    CaptionKind
 )
 from .inline import (
     Str,
@@ -154,6 +152,8 @@ class Visitor[C, R](ABC):
                 return self.image(node, context)
             case Span():
                 return self.span(node, context)
+            case Mark():
+                return self.mark(node, context)
             case Superscript():
                 return self.superscript(node, context)
             case Subscript():
@@ -395,6 +395,9 @@ class Visitor[C, R](ABC):
         pass
 
 def is_block(node: AstNode):
+    # Determine rendering position of attributes,
+    # attributes indentation,
+    # wrapping.
     match node:
         case (
             Para()
@@ -404,6 +407,7 @@ def is_block(node: AstNode):
             | Section()
             | Div()
             | Figure()
+            | Caption()
             | CodeBlock()
             | RawBlock()
             | BulletList()
