@@ -31,6 +31,11 @@ class ListItem(AstNode, HasChildren[BlockNode]):
     def iter_children(self) -> Iterator[BlockNode]:
         yield from self.children
 
+    def first_child(self) -> BlockNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> BlockNode | None:
+        return self.children[-1] if self.children else None
 
 
 
@@ -42,6 +47,12 @@ class TaskListItem(AstNode, HasChildren[BlockNode]):
 
     def iter_children(self) -> Iterator[BlockNode]:
         yield from self.children
+
+    def first_child(self) -> BlockNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> BlockNode | None:
+        return self.children[-1] if self.children else None
 
 
 """
@@ -64,6 +75,12 @@ class Term(AstNode, HasChildren[InlineNode]):
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
 
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
 @dataclass(kw_only=True)
 class Definition(AstNode, HasChildren[BlockNode]):
     tag: str = 'definition'
@@ -71,6 +88,12 @@ class Definition(AstNode, HasChildren[BlockNode]):
 
     def iter_children(self) -> Iterator[BlockNode]:
         yield from self.children
+
+    def first_child(self) -> BlockNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> BlockNode | None:
+        return self.children[-1] if self.children else None
 
 @dataclass(kw_only=True)
 class DefinitionListItem(AstNode, HasChildren[AstNode]):
@@ -81,6 +104,12 @@ class DefinitionListItem(AstNode, HasChildren[AstNode]):
     def iter_children(self) -> Iterator[AstNode]:
         yield self.term
         yield self.definition
+
+    def first_child(self) -> AstNode | None:
+        return self.term
+
+    def last_child(self) -> AstNode | None:
+        return self.definition
 
     
 

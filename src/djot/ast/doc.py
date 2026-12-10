@@ -18,6 +18,13 @@ class Footnote(AstNode, HasChildren[BlockNode]):
     def iter_children(self) -> Iterator[BlockNode]:
         yield from self.children
 
+    def first_child(self) -> BlockNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> BlockNode | None:
+        return self.children[-1] if self.children else None
+
+
 @dataclass(kw_only=True)
 class Reference(AstNode):
     """
@@ -39,3 +46,10 @@ class Doc(AstNode, HasChildren[BlockNode]):
 
     def iter_children(self) -> Iterator[BlockNode]:
         yield from self.children
+
+    def first_child(self) -> BlockNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> BlockNode | None:
+        return self.children[-1] if self.children else None
+

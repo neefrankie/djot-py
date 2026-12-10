@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from enum import Enum, auto
 from typing import Iterator, Sequence
 
 from djot.common.list_style import (
@@ -19,9 +20,6 @@ from .list import (
 from .table import (
     Row,
 )
-from .caption import (
-    Caption
-)
 
 @dataclass(kw_only=True)
 class Para(BlockNode, HasChildren[InlineNode]):
@@ -31,6 +29,15 @@ class Para(BlockNode, HasChildren[InlineNode]):
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
 
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
+
 @dataclass(kw_only=True)
 class Heading(BlockNode, HasChildren[InlineNode]):
     tag: str = 'heading'
@@ -39,6 +46,15 @@ class Heading(BlockNode, HasChildren[InlineNode]):
 
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
+
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
 
 @dataclass(kw_only=True)
 class ThematicBreak(BlockNode):
@@ -52,6 +68,12 @@ class Section(BlockNode, HasChildren[BlockNode]):
     def iter_children(self) -> Iterator[BlockNode]:
         yield from self.children
 
+    def first_child(self) -> BlockNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> BlockNode | None:
+        return self.children[-1] if self.children else None
+
 @dataclass(kw_only=True)
 class Div(BlockNode, HasChildren[BlockNode]):
     tag: str = 'div'
@@ -60,6 +82,37 @@ class Div(BlockNode, HasChildren[BlockNode]):
 
     def iter_children(self) -> Iterator[BlockNode]:
         yield from self.children
+
+    def first_child(self) -> BlockNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> BlockNode | None:
+        return self.children[-1] if self.children else None
+
+class CaptionKind(Enum):
+    TABLE = auto()
+    FIGURE = auto()
+
+@dataclass(kw_only=True)
+class Caption(BlockNode, HasChildren[InlineNode]):
+    # Captioin differs from djot.js implementation.
+    # Djot.js don't classify it as block node.
+    # To support figcaption, here we let it inherit from BlockNode.
+    tag: str = 'caption'
+    children: Sequence[InlineNode]
+    kind: CaptionKind
+
+    def iter_children(self) -> Iterator[InlineNode]:
+        yield from self.children
+
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
     
 @dataclass(kw_only=True)
 class Figure(BlockNode, HasChildren[BlockNode]):
@@ -68,6 +121,13 @@ class Figure(BlockNode, HasChildren[BlockNode]):
 
     def iter_children(self) -> Iterator[BlockNode]:
         yield from self.children
+
+    def first_child(self) -> BlockNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> BlockNode | None:
+        return self.children[-1] if self.children else None
+
 
 @dataclass(kw_only=True)
 class CodeBlock(BlockNode):
@@ -91,6 +151,13 @@ class BlockQuote(BlockNode, HasChildren[BlockNode]):
     def iter_children(self) -> Iterator[BlockNode]:
         yield from self.children
 
+    def first_child(self) -> BlockNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> BlockNode | None:
+        return self.children[-1] if self.children else None
+
+
 @dataclass(kw_only=True)
 class OrderedList(BlockNode, HasChildren[ListItem]):
     tag: str = 'ordered_list'
@@ -102,6 +169,12 @@ class OrderedList(BlockNode, HasChildren[ListItem]):
 
     def iter_children(self) -> Iterator[ListItem]:
         yield from self.children
+
+    def first_child(self) -> ListItem | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> ListItem | None:
+        return self.children[-1] if self.children else None
     
 
 @dataclass(kw_only=True)
@@ -114,6 +187,13 @@ class BulletList(BlockNode, HasChildren[ListItem]):
     def iter_children(self) -> Iterator[ListItem]:
         yield from self.children
 
+    def first_child(self) -> ListItem | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> ListItem | None:
+        return self.children[-1] if self.children else None
+
+
     
 @dataclass(kw_only=True)
 class TaskList(BlockNode, HasChildren[TaskListItem]):
@@ -124,6 +204,12 @@ class TaskList(BlockNode, HasChildren[TaskListItem]):
     def iter_children(self) -> Iterator[TaskListItem]:
         yield from self.children
 
+    def first_child(self) -> TaskListItem | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> TaskListItem | None:
+        return self.children[-1] if self.children else None
+
 
 @dataclass(kw_only=True)
 class DefinitionList(BlockNode, HasChildren[DefinitionListItem]):
@@ -132,6 +218,13 @@ class DefinitionList(BlockNode, HasChildren[DefinitionListItem]):
 
     def iter_children(self) -> Iterator[DefinitionListItem]:
         yield from self.children
+
+    def first_child(self) -> DefinitionListItem | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> DefinitionListItem | None:
+        return self.children[-1] if self.children else None
+
 
 @dataclass(kw_only=True)
 class Table(BlockNode, HasChildren[AstNode]):
@@ -143,3 +236,18 @@ class Table(BlockNode, HasChildren[AstNode]):
         if self.caption:
             yield self.caption
         yield from self.children
+
+    def first_child(self) -> AstNode | None:
+        if self.caption:
+            return self.caption
+        
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> AstNode | None:
+        if self.children:
+            return self.children[-1]
+
+        if self.caption:
+            return self.caption
+        
+        return None

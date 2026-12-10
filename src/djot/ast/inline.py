@@ -117,6 +117,15 @@ class Emph(InlineNode, HasChildren[InlineNode]):
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
 
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
+
 @dataclass(kw_only=True)
 class Strong(InlineNode, HasChildren[InlineNode]):
     tag: str = 'strong'
@@ -124,6 +133,15 @@ class Strong(InlineNode, HasChildren[InlineNode]):
     
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
+
+    def first_child(self) -> InlineNode | None:
+            return self.children[0] if self.children else None
+    
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
 
 @dataclass(kw_only=True)
 class Link(InlineNode, HasChildren[InlineNode]):
@@ -135,7 +153,7 @@ class Link(InlineNode, HasChildren[InlineNode]):
     [My link text][]
     [My link text]: /url
 
-    children: linke text nodes
+    children: link text nodes
     """
     tag: str = 'link'
     children: Sequence[InlineNode] = field(default_factory=list)
@@ -145,6 +163,13 @@ class Link(InlineNode, HasChildren[InlineNode]):
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
 
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    
 
 @dataclass(kw_only=True)
 class Image(InlineNode, HasChildren[InlineNode]):
@@ -168,6 +193,12 @@ class Image(InlineNode, HasChildren[InlineNode]):
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
 
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
 
 @dataclass(kw_only=True)
 class Span(InlineNode, HasChildren[InlineNode]):
@@ -180,6 +211,15 @@ class Span(InlineNode, HasChildren[InlineNode]):
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
 
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
+
 
 @dataclass(kw_only=True)
 class Mark(InlineNode, HasChildren[InlineNode]):
@@ -188,6 +228,15 @@ class Mark(InlineNode, HasChildren[InlineNode]):
 
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
+
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
 
 @dataclass(kw_only=True)
 class Superscript(InlineNode, HasChildren[InlineNode]):
@@ -200,6 +249,15 @@ class Superscript(InlineNode, HasChildren[InlineNode]):
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
 
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
+
 @dataclass(kw_only=True)
 class Subscript(InlineNode, HasChildren[InlineNode]):
     """
@@ -210,6 +268,15 @@ class Subscript(InlineNode, HasChildren[InlineNode]):
 
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
+
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
 
 @dataclass(kw_only=True)
 class Insert(InlineNode, HasChildren[InlineNode]):
@@ -222,6 +289,15 @@ class Insert(InlineNode, HasChildren[InlineNode]):
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
 
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
+
 @dataclass(kw_only=True)
 class Delete(InlineNode, HasChildren[InlineNode]):
     """
@@ -233,6 +309,14 @@ class Delete(InlineNode, HasChildren[InlineNode]):
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
 
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
 @dataclass(kw_only=True)
 class DoubleQuoted(InlineNode, HasChildren[InlineNode]):
     tag: str = 'double_quoted'
@@ -241,6 +325,15 @@ class DoubleQuoted(InlineNode, HasChildren[InlineNode]):
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
 
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True
+
 @dataclass(kw_only=True)
 class SingleQuoted(InlineNode, HasChildren[InlineNode]):
     tag: str = 'single_quoted'
@@ -248,3 +341,12 @@ class SingleQuoted(InlineNode, HasChildren[InlineNode]):
 
     def iter_children(self) -> Iterator[InlineNode]:
         yield from self.children
+
+    def first_child(self) -> InlineNode | None:
+        return self.children[0] if self.children else None
+
+    def last_child(self) -> InlineNode | None:
+        return self.children[-1] if self.children else None
+
+    def can_wrap_children(self) -> bool:
+        return True

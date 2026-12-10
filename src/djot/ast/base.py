@@ -21,6 +21,20 @@ class HasChildren[T: AstNode](ABC):
     def iter_children(self) -> Iterator[T]:
         pass
 
+    @abstractmethod
+    def first_child(self) -> T | None:
+        pass
+
+    @abstractmethod
+    def last_child(self) -> T | None:
+        pass
+
+    def can_wrap_children(self) -> bool:
+        # Play the same role as
+        # if (children[0] && !isBlock(children[0]))
+        # in djot.js implementation.
+        return False
+
 @runtime_checkable
 class HasText(Protocol):
     text: str
