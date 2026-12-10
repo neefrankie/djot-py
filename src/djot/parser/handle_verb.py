@@ -2,6 +2,7 @@ from djot.ast import (
     AstNode,
     Verbatim,
     InlineMath,
+    DisplayMath,
     RawInline,
     CodeBlock,
     RawBlock,
@@ -74,7 +75,7 @@ class DisplayMathHandler(Handler):
         text = frame.accumulated_text
         state.switch_to_normal()
 
-        return Verbatim(
+        return DisplayMath(
             attributes=frame.attributes.build(),
             pos=pos,
             text=text,
