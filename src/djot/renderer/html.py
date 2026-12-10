@@ -174,36 +174,36 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
             for k, v in builder.items()
         )
 
-    def add_backlink(self, note: str, ident: int) -> str:
-        backlink = f'<a href="#fnref{ident}" role="doc-backlink">\u21A9\uFE0E</a>'
+    def _add_backlink(self, note: str, ident: int) -> str:
+        backlink = f'<a href="#fnref{ident}" role="doc-backlink">\u21A9\uFE0E</a>' # ↩︎ symbol
 
-        if self.RE_END_P.search(note):
-            return self.RE_END_P.sub(f'{backlink}</p>\1', note)
+        note = note.strip()
+        # Similar to re.compile(r'</p>([\r\n])*$')
+        if note.startswith('<p') and note.endswith('</p>'):
+            return note[:-4] + backlink + '</p>'
         else:
             return note + f'<p>{backlink}</p>'
 
     
     def render_notes(self, notes: Dict[str, Footnote], context: HTMLRenderContext) -> str:
-        result = ''
-        rendered_notes: Dict[str, str] = {} # label to rendered note
-
-        for label, fn in notes.items():
-            rendered_notes[label] = self.render_children(fn, context)
-
-        ordered_footnotes: Dict[int, str] = {
-            idx: rendered_notes[label]
+        # Filter
+        ordered_footnotes: Dict[int, Footnote] = {
+            idx: notes[label]
             for label, idx in context.footnote_index.items()
-            if label in rendered_notes
+            if label in notes
         }
 
-        result = '<section role="doc-endnotes">\n<hr>\n<ol>\n'
-        for idx, note in ordered_footnotes.items():
-            result += f'<li id="fn{idx}">\n'
-            result += self.add_backlink(note, idx)
-            result += f'</li>\n'
+        rendered: Dict[int, str] = {
+            idx: self.footnote(fn, context)
+            for idx, fn in ordered_footnotes.items()
+        }
 
-        result += '</ol>\n</section>\n'
-        return result
+        result = []
+        for idx, note in rendered.items():
+            note = self._add_backlink(note, idx)
+            result.append(f'<li id="fn{idx}">\n{note}</li>\n')
+
+        return f'<section role="doc-endnotes">\n<hr>\n<ol>\n{''.join(result)}</ol>\n</section>\n'
 
     def open_tag(
         self, 
@@ -685,7 +685,7 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         return result
 
     def footnote(self, node: Footnote, context: HTMLRenderContext) -> str:
-        return ''
+        return self.render_children(node, context)
 
     def reference(self, node: Reference, context: HTMLRenderContext) -> str:
         return ''
