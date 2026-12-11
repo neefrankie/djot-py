@@ -1,4 +1,3 @@
-import re
 from typing import List
 import unittest
 
@@ -9,7 +8,7 @@ from djot.common import (
     Alignment,
 )
 from djot.renderer import render_djot
-from djot.parser import parse, render_ast
+from djot.parser import parse
 from djot.ast import (
     Doc,
     Block,
@@ -26,11 +25,6 @@ from djot.ast import (
     Row,
     Cell,
     OLStyle,
-    Link,
-    Verbatim,
-    NonBreakingSpace,
-    HardBreak,
-    walk,
 )
 
 CICERO = "Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore veritatis superlongunbreakablewordthatwontfitononeline."
