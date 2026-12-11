@@ -1,21 +1,16 @@
 from contextlib import contextmanager
-from dataclasses import dataclass, field, replace
-from enum import Enum, auto
-import re
-import string
-from typing import Iterator, List, Sequence
+from dataclasses import dataclass, field
+from typing import Dict, List
 
 from djot.common import (
     Alignment,
+    AttrBuilder,
 )
-from djot.logger import logger
 
 from djot.ast import (
     AstNode,
     HasText,
     HasChildren,
-    Inline,
-    Block,
     Doc,
     Reference,
     Footnote,
@@ -72,97 +67,13 @@ from djot.ast import (
 )
 
 from .list_number import format_number
-
-
-PATT_DJOT_PUNCT = re.compile(r"""([~`'"${}\[\]^<>\\*_|]|-(?=-)|!(?=\[)|\.(?=\.))""")
-PATT_LEADING_HASH = re.compile(r'^#')
-
-# Equivalent to JS regex `\w`, or [A-Za-z0-9_]
-WORD_CHARS = frozenset(string.ascii_letters + string.digits + '_')
-SPACE_CR_LF = frozenset(' \r\n')
-
-class AttrPlacement(Enum):
-    BEFORE_BLOCK = auto()
-    AFTER_INLINE = auto()
-
-def attr_placement(node: AstNode) -> AttrPlacement:
-    """按节点类型决定属性放块前还是行内后。"""
-    return (
-        AttrPlacement.BEFORE_BLOCK
-        if isinstance(node, BlockNode)
-        else AttrPlacement.AFTER_INLINE
-    )
-
-
-def escape(s: str, starting_new_block: bool) -> str:
-    # Add \ to djot puntucations.
-    s = PATT_DJOT_PUNCT.sub(r'\\\1', s)
-    # If starting a new block, escape leading #
-    if starting_new_block:
-        s = PATT_LEADING_HASH.sub(r'\\#', s)
-
-    return s
-
-def is_whitespace(node: InlineNode) -> bool:
-    return isinstance(node, (SoftBreak, HardBreak))
-
-def begins_with_whitespace[T: InlineNode](node: HasChildren[T]) -> bool:
-    first_child = node.first_child()
-    return (
-        first_child is not None
-        and is_whitespace(first_child)
-    )
-
-def ends_with_whitespace[T: InlineNode](node: HasChildren[T]) -> bool:
-    last_child = node.last_child()
-    return (
-        last_child is not None
-        and is_whitespace(last_child)
-    )
-
-PATT_BACKTICK = re.compile(r'(`+)')
-
-def verbatim_delim(node: HasText, minticks: int) -> str:
-    """
-    Determine verbatim delimiter based on how many
-    literal backtick in the enclosed text.
-
-    As the enclosing delimiter should always have
-    more backtick chars than thosee encountered in
-    the enclosed text, we should find out the each
-    consecutive sequence of literal backtick chars
-    used in text and ensure the enclosing delimiter
-    does not conflict with them.
-
-    For example, if content is '`` var ``', the
-    default one backtick is enough to enclose it.
-    However, if the content is like '` var `` print ```',
-    we have to use four backticks as delimiter.
-    """
-    backtick_groups: List[str] = PATT_BACKTICK.findall(node.text)
-
-    backtick_group_lens = {
-        len(group)
-        for group in backtick_groups
-    }
-
-    numtick = minticks
-    while numtick in backtick_group_lens:
-        numtick += 1
-
-    return '`' * numtick
-
-def is_indent_or_newline(s: str) -> bool:
-    """Equivalent to /^[ \\r\\n]+$/ in JS implementation"""
-    return bool(s) and all(ch in SPACE_CR_LF for ch in s)
-
-def is_wrap_barrier(s: str) -> bool:
-    """Equivalent to /^[ \\r\\n]+$/ in JS implementation, plus hard line breaks."""
-    if not s:
-        return False
-    if s == "\\\n":
-        return True
-    return all(ch in SPACE_CR_LF for ch in s)
+from .utils import (
+    escape_djot,
+    escape_html_attribute,
+    verbatim_delim,
+    attr_placement,
+    AttrPlacement,
+)
 
 @dataclass(slots=True)
 class MarkdownRenderContext:
@@ -237,7 +148,7 @@ class MarkdownRenderContext:
             self.cr()
 
     def out(self, s: str):
-        self.lit(escape(s, self.starting_new_block()))
+        self.lit(escape_djot(s, self.starting_new_block()))
 
     def cr(self):
         # add \n only not at line start
@@ -329,64 +240,106 @@ class MarkdownRenderContext:
     def hard_break(self):
         self.lit('\\') # add escape.
         self._add_newline() # add newline and any leading prefixes for next line.
+
+def render_attributes(node: AstNode) -> str:
+    if not node .attributes:
+        return ''
+
+    attr = node.attributes
+
+    result = ['{']
+
+    is_first = True
+
+    for key, val in attr.items():
+        if not is_first:
+            result.append(' ')
+
+        match key:
+            case 'id':
+                result.append(f'#{val}')
+            case 'class':
+                classes = val.split()
+                for i, v in enumerate(classes):
+                    if i > 0:
+                        result.append(' ')
+                    result.append(f'.{v}')
+            case _:
+                result.append(f'{key}="{escape_djot(val, False)}"')
+
+        is_first = False
+
+    result.append('}')
+    return ''.join(result)
+
+def html_attributes(
+    node: AstNode,
+    extra_attrs: Dict[str, str] | None = None
+) -> str:
+    builder = AttrBuilder()
+    if extra_attrs:
+        builder.update(extra_attrs)
+
+    if node.attributes:
+        builder.update(node.attributes)
     
+    if builder.is_empty:
+        return ''
+
+    return ' ' + ' '.join(
+        f'{k}="{escape_html_attribute(v)}"'
+        for k, v in builder.items()
+    )
+
+def html_open_tag(
+    tag: str, 
+    node: AstNode,
+    extra_attrs: Dict[str, str] | None = None
+) -> str:
+    attributes = ''
+    if (
+        node.attributes
+        or extra_attrs
+    ):
+        attributes = html_attributes(node, extra_attrs)
+
+    return f'<{tag}{attributes}>'
+
+def html_close_tag(tag: str) -> str:
+    return f'</{tag}>'
+
+def render_verbatim_node(node: HasText):
+    ticks = verbatim_delim(node, 1)
+    result = [ticks]
+    if node.text.startswith('`'):
+        result.append(' ')
+    result.append(node.text)
+    if node.text.endswith('`'):
+        result.append(' ')
+    result.append(ticks)
+    return ''.join(result)
+
+def table_separator_row(head_row: Row) -> str:
+    result = []
+    for j, cell in enumerate(head_row.children):
+        if j == 0:
+            result.append('|')
+
+        match cell.align:
+            case Alignment.LEFT:
+                result.append(':--')
+            case Alignment.RIGHT:
+                result.append('--:')
+            case Alignment.CENTER:
+                result.append(':-:')
+            case _:
+                result.append('---')
+
+        result.append('|')
+
+    return ''.join(result)
 
 class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
-
-
-    def _render_attributes(self, node: AstNode, ctx: MarkdownRenderContext):
-        if not node .attributes:
-            return
-
-        attr = node.attributes
-
-        ctx.lit('{')
-
-        is_first = True
-        is_before_block = (attr_placement(node) == AttrPlacement.BEFORE_BLOCK)
-
-        # If block attributes needs to wrap,
-        # it should have a space at line start.
-        if is_before_block:
-            ctx.push_prefix(' ')
-
-        for key, val in attr.items():
-            if not is_first:
-                ctx.space()
-
-            match key:
-                case 'id':
-                    ctx.lit('#')
-                    ctx.lit(val)
-                case 'class':
-                    classes = val.split()
-                    for i, v in enumerate(classes):
-                        if i > 0:
-                            ctx.space()
-                        ctx.lit('.')
-                        ctx.lit(v)
-                case _:
-                    ctx.lit(key)
-                    ctx.lit('="')
-                    ctx.out(val)
-                    ctx.lit('"')
-
-            is_first = False
-
-        if is_before_block:
-            ctx.pop_prefix()
-
-        ctx.lit('}')
-
-    def _render_verbatim_node(self, node: HasText, ctx: MarkdownRenderContext):
-        ticks = verbatim_delim(node, 1)
-        ctx.lit(ticks)
-        if node.text.startswith('`'):
-            ctx.lit(' ')
-        ctx.lit(node.text)
-        if node.text.endswith('`'):
-            ctx.lit(' ')
-        ctx.lit(ticks)
 
     def _render_inline_container(
         self,
@@ -402,29 +355,14 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
         )
         context.lit(delim)
 
-    def _render_separator(self, head_row: Row, ctx: MarkdownRenderContext):
-        for j, cell in enumerate(head_row.children):
-            if j == 0:
-                ctx.lit('|')
-
-            match cell.align:
-                case Alignment.LEFT:
-                    ctx.lit(':--')
-                case Alignment.RIGHT:
-                    ctx.lit('--:')
-                case Alignment.CENTER:
-                    ctx.lit(':-:')
-                case _:
-                    ctx.lit('---')
-
-            ctx.lit('|')
+    
 
     def render(self, doc: Doc) -> str:
         ctx = MarkdownRenderContext()
         self.render_node(doc, ctx)
         return ''.join(ctx.buffer)
 
-    def render_children(self, node: HasChildren[AstNode], ctx: MarkdownRenderContext):
+    def render_children(self, node: HasChildren, ctx: MarkdownRenderContext):
         for child in node.iter_children():
             self.render_node(child, ctx)
 
@@ -432,13 +370,15 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
         ctx.do_blank_lines()
 
         if node.attributes and attr_placement(node) == AttrPlacement.BEFORE_BLOCK:
-            self._render_attributes(node, ctx)
+            attr = render_attributes(node)
+            ctx.lit(attr)
             ctx.cr()
 
         self.visit(node, ctx)
 
         if node.attributes and attr_placement(node) == AttrPlacement.AFTER_INLINE:
-            self._render_attributes(node, ctx)
+            attr = render_attributes(node)
+            ctx.lit(attr)
 
 
     def fallback(self, node: AstNode, context: MarkdownRenderContext) -> None:
@@ -476,10 +416,8 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
     def heading(self, node: Heading, context: MarkdownRenderContext) -> None:
         hashes = '#' * node.level
         context.lit(hashes + ' ')
-        context.push_prefix(hashes + ' ')
         with context.in_heading():
             self.render_children(node, context)
-        context.pop_prefix()
         context.blankline()
 
     def thematic_break(self, node: ThematicBreak, context: MarkdownRenderContext) -> None:
@@ -491,22 +429,30 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
 
     
     def div(self, node: Div, context: MarkdownRenderContext) -> None:
-        context.lit(':::')
         if node.name:
-            context.lit(' ' + node.name)
+            extra_attrs = {'class': node.name}
+        else:
+            extra_attrs = None
+
+        div = html_open_tag('div', node, extra_attrs)
+        context.lit(div)
         context.cr()
+        context.newline()
         self.render_children(node, context)
         context.cr()
-        context.lit(':::')
+        context.newline()
+        context.lit('</div>')
         context.blankline()
 
     def figure(self, node: Figure, context: MarkdownRenderContext) -> None:
-        context.lit(':::')
-        context.lit(' figure')
+        figure = html_open_tag('figure', node, {'class': 'figure'})
+        context.lit(figure)
         context.cr()
+        context.newline()
         self.render_children(node, context)
         context.cr()
-        context.lit(':::')
+        context.newline()
+        context.lit('</figure>')
         context.blankline()
 
     def code_block(self, node: CodeBlock, context: MarkdownRenderContext) -> None:
@@ -524,7 +470,7 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
     def raw_block(self, node: RawBlock, context: MarkdownRenderContext) -> None:
         ticks = verbatim_delim(node, 3)
         context.lit_lines(ticks)
-        context.lit(' =' + node.format)
+        context.lit('{' + f'={node.format}' + '}')
         context.cr()
         context.lit_lines(node.text)
         context.cr()
@@ -628,7 +574,7 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
             # insert a separator row.
             if not row.head and i > 0 and rows[i-1].head:
                 # Use cell's alignment info fo head row's.
-                self._render_separator(rows[i-1], context)
+                context.lit(table_separator_row(rows[i-1]))
                 context.cr()
 
             for j, cell in enumerate(row.children):
@@ -646,7 +592,7 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
 
         # In case the last row is head.
         if rows and rows[-1].head:
-            self._render_separator(rows[-1], context)
+            table_separator_row(rows[-1])
             context.cr()
 
         if caption and caption.children:
@@ -656,25 +602,7 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
         context.blankline()
 
     def str_(self, node: Str, context: MarkdownRenderContext) -> None:
-        """
-        Problems using str.split() here.
-        Take the text for example:
-        
-        'rendering the light markup format '
-
-        `str.split` will produce: 
-        ['rendering', 'the', 'light', 'markup', 'format']
-
-        while the original implementation using regex,
-        which should be `re.split(r'  *', node.text)` in Python,
-        should produce:
-
-        ['rendering', 'the', 'light', 'markup', 'format', '']
-
-        The latter result will keep the trailing space in output.
-        """
-        text = node.text
-        context.out(text)
+        context.out(node.text)
 
     def soft_break(self, node: SoftBreak, context: MarkdownRenderContext) -> None:
         if context.is_in_heading:
@@ -695,17 +623,20 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
         context.lit(f':{node.alias}:')
 
     def verbatim(self, node: Verbatim, context: MarkdownRenderContext) -> None:
-        self._render_verbatim_node(node, context)
+        context.lit(render_verbatim_node(node))
 
     def raw_inline(self, node: RawInline, context: MarkdownRenderContext) -> None:
-        self._render_verbatim_node(node, context)
-        context.lit('{=' + node.format + '}')
+        s = render_verbatim_node(node)
+        context.lit(s + '{=' + node.format + '}')
 
     def inline_math(self, node: InlineMath, context: MarkdownRenderContext) -> None:
         context.lit(f'${node.text}$')
 
     def display_math(self, node: DisplayMath, context: MarkdownRenderContext) -> None:
+        context.cr()
+        context.newline()
         context.lit(f'$$\n{node.text}\n$$')
+        context.blankline()
 
     def url(self, node: Url, context: MarkdownRenderContext) -> None:
         context.lit(f'<{node.text}>')
@@ -720,7 +651,7 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
         context.lit(node.text)
 
     def emph(self, node: Emph, context: MarkdownRenderContext) -> None:
-        self._render_inline_container(node, context, '_')
+        self._render_inline_container(node, context, '*')
 
     def strong(self, node: Strong, context: MarkdownRenderContext) -> None:
         self._render_inline_container(node, context, '**')
@@ -768,7 +699,7 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
         context.lit(']')
 
     def mark(self, node: Mark, context: MarkdownRenderContext) -> None:
-        self._render_inline_container(node, context, '=')
+        self._render_inline_container(node, context, '==')
 
     def superscript(self, node: Superscript, context: MarkdownRenderContext) -> None:
         self._render_inline_container(node, context, '^')
@@ -777,10 +708,10 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
         self._render_inline_container(node, context, '~')
 
     def insert(self, node: Insert, context: MarkdownRenderContext) -> None:
-        self._render_inline_container(node, context, '+')
+        self._render_inline_container(node, context, '^^')
 
     def delete(self, node: Delete, context: MarkdownRenderContext) -> None:
-        self._render_inline_container(node, context, '-')
+        self._render_inline_container(node, context, '~~')
 
     def double_quoted(self, node: DoubleQuoted, context: MarkdownRenderContext) -> None:
         self._render_inline_container(node, context, '"')
