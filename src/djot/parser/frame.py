@@ -11,8 +11,8 @@ from djot.event import (
 )
 from djot.ast import (
     AstNode,
-    InlineNode,
-    BlockNode,
+    Inline,
+    Block,
     HasChildren,
     DefinitionListItem,
     TaskListItem,
@@ -94,13 +94,13 @@ class Frame:
     def replace_child(self, child: AstNode, idx: int):
         self.children[idx] = child
 
-    def pop_inline_children(self) -> List[InlineNode]:
+    def pop_inline_children(self) -> List[Inline]:
         """专门提取 Inline 节点，逻辑上断言或过滤"""
-        return cast(List[InlineNode], self.children)
+        return cast(List[Inline], self.children)
 
-    def pop_block_children(self, start: int | None = None, stop: int | None = None) -> List[BlockNode]:
+    def pop_block_children(self, start: int | None = None, stop: int | None = None) -> List[Block]:
         """专门提取 Block 节点"""
-        return cast(List[BlockNode], self.children[slice(start, stop)])
+        return cast(List[Block], self.children[slice(start, stop)])
 
     def pop_def_list_items(self) -> List[DefinitionListItem]:
         return cast(List[DefinitionListItem], self.children)

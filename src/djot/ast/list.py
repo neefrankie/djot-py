@@ -1,58 +1,31 @@
-from dataclasses import dataclass, field
-from enum import Enum
-from typing import Iterator, NamedTuple, Sequence
+from dataclasses import dataclass
+from typing import Iterator
 
-from djot.common import (
-    OrdinalKind,
-    OrderedListDelimiter,
-)
 
 from .base import (
     AstNode,
     HasChildren,
-    InlineNode,
-    BlockNode,
+    BlockContainer,
+    Block,
+    Inline,
 )
 
-class CheckboxStatus(Enum):
-    CHECKED = 0
-    UNCHECKED = 1
+from .enum import (
+    CheckboxStatus,
+)
 
 
-class OLStyle(NamedTuple):
-    ordinal: OrdinalKind
-    delimiter: OrderedListDelimiter
 
 @dataclass(kw_only=True)
-class ListItem(AstNode, HasChildren[BlockNode]):
+class ListItem(BlockContainer[Block]):
     tag: str = 'list_item'
-    children: Sequence[BlockNode] = field(default_factory=list)
-
-    def iter_children(self) -> Iterator[BlockNode]:
-        yield from self.children
-
-    def first_child(self) -> BlockNode | None:
-        return self.children[0] if self.children else None
-
-    def last_child(self) -> BlockNode | None:
-        return self.children[-1] if self.children else None
 
 
 
 @dataclass(kw_only=True)
-class TaskListItem(AstNode, HasChildren[BlockNode]):
+class TaskListItem(BlockContainer[Block]):
     tag: str = 'task_list_item'
-    children: Sequence[BlockNode] = field(default_factory=list)
     checkbox: CheckboxStatus
-
-    def iter_children(self) -> Iterator[BlockNode]:
-        yield from self.children
-
-    def first_child(self) -> BlockNode | None:
-        return self.children[0] if self.children else None
-
-    def last_child(self) -> BlockNode | None:
-        return self.children[-1] if self.children else None
 
 
 """
@@ -68,35 +41,15 @@ further blocks included in the item are assumed to be the _definition_.
 """
 
 @dataclass(kw_only=True)
-class Term(AstNode, HasChildren[InlineNode]):
+class Term(BlockContainer[Inline]):
     tag: str = 'term'
-    children: Sequence[InlineNode] = field(default_factory=list)
-
-    def iter_children(self) -> Iterator[InlineNode]:
-        yield from self.children
-
-    def first_child(self) -> InlineNode | None:
-        return self.children[0] if self.children else None
-
-    def last_child(self) -> InlineNode | None:
-        return self.children[-1] if self.children else None
 
 @dataclass(kw_only=True)
-class Definition(AstNode, HasChildren[BlockNode]):
+class Definition(BlockContainer[Block]):
     tag: str = 'definition'
-    children: Sequence[BlockNode] = field(default_factory=list)
-
-    def iter_children(self) -> Iterator[BlockNode]:
-        yield from self.children
-
-    def first_child(self) -> BlockNode | None:
-        return self.children[0] if self.children else None
-
-    def last_child(self) -> BlockNode | None:
-        return self.children[-1] if self.children else None
 
 @dataclass(kw_only=True)
-class DefinitionListItem(AstNode, HasChildren[AstNode]):
+class DefinitionListItem(Block, HasChildren):
     tag: str = 'definition_list_item'
     term: Term
     definition: Definition

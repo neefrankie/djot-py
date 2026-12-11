@@ -12,7 +12,7 @@ from djot.renderer import render_djot
 from djot.parser import parse, render_ast
 from djot.ast import (
     Doc,
-    BlockNode,
+    Block,
     Para,
     Str,
     BlockQuote,
@@ -44,7 +44,7 @@ rendering the light markup format [djot](https://djot.net).
 
 CJK = "那天在街角，穿灰制服的分发员拦住我，递来一把倒扣的伞。“你的配给，”他说，语气像在发面包券。伞骨外翻，银白金属泛着冷光，像一朵被强行撕开的机械花。我接过它，输液管自动缠上手腕，针头无声刺入皮肤。液体冰凉，却带着微弱的搏动，仿佛另一颗心脏在我血管里跳动。"
 
-def mkdoc(children: List[BlockNode]) -> Doc:
+def mkdoc(children: List[Block]) -> Doc:
     return Doc(
         children=children,
         references={},

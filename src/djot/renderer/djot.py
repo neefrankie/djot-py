@@ -8,14 +8,13 @@ from typing import List
 from djot.common import (
     Alignment,
 )
-from djot.logger import logger
 
 from djot.ast import (
     AstNode,
     HasText,
     HasChildren,
-    InlineNode,
-    BlockNode,
+    Inline,
+    Block,
     Doc,
     Reference,
     Footnote,
@@ -88,7 +87,7 @@ def attr_placement(node: AstNode) -> AttrPlacement:
     """按节点类型决定属性放块前还是行内后。"""
     return (
         AttrPlacement.BEFORE_BLOCK
-        if isinstance(node, BlockNode)
+        if isinstance(node, Block)
         else AttrPlacement.AFTER_INLINE
     )
 
@@ -102,20 +101,20 @@ def escape(s: str, starting_new_block: bool) -> str:
 
     return s
 
-def is_whitespace(node: InlineNode) -> bool:
+def is_whitespace(node: Inline) -> bool:
     return isinstance(node, (SoftBreak, HardBreak))
 
-def begins_with_whitespace[T: InlineNode](node: HasChildren[T]) -> bool:
+def begins_with_whitespace(node: HasChildren) -> bool:
     first_child = node.first_child()
     return (
-        first_child is not None
+        isinstance(first_child, Inline)
         and is_whitespace(first_child)
     )
 
-def ends_with_whitespace[T: InlineNode](node: HasChildren[T]) -> bool:
+def ends_with_whitespace(node: HasChildren) -> bool:
     last_child = node.last_child()
     return (
-        last_child is not None
+        isinstance(last_child, Inline)
         and is_whitespace(last_child)
     )
 
@@ -522,7 +521,7 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         self.render_node(doc, ctx)
         return ''.join(ctx.buffer)
 
-    def render_children(self, node: HasChildren[AstNode], ctx: DjotLayoutState):
+    def render_children(self, node: HasChildren, ctx: DjotLayoutState):
         for child in node.iter_children():
             self.render_node(child, ctx)
 

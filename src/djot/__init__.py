@@ -20,7 +20,7 @@ from .common import (
 from .ast import (
     AstNode,
     Attributes,
-    BlockNode,
+    Block,
     BlockQuote,
     BulletList,
     Caption,
@@ -44,7 +44,7 @@ from .ast import (
     HasText,
     Heading,
     Image,
-    InlineNode,
+    Inline,
     InlineMath,
     Insert,
     Link,

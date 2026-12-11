@@ -1,28 +1,18 @@
 from dataclasses import dataclass, field
-from typing import Dict, Iterator, Sequence
+from typing import Dict
 
 from .base import (
     AstNode,
-    HasChildren,
-    BlockNode,
+    BlockContainer,
+    Block
 )
 
 
 # Block elements that does not take part in AST.
 @dataclass(kw_only=True)
-class Footnote(AstNode, HasChildren[BlockNode]):
+class Footnote(BlockContainer[Block]):
     tag: str = 'footnote'
-    children: Sequence[BlockNode] = field(default_factory=list)
     label: str
-
-    def iter_children(self) -> Iterator[BlockNode]:
-        yield from self.children
-
-    def first_child(self) -> BlockNode | None:
-        return self.children[0] if self.children else None
-
-    def last_child(self) -> BlockNode | None:
-        return self.children[-1] if self.children else None
 
 
 @dataclass(kw_only=True)
@@ -37,19 +27,10 @@ class Reference(AstNode):
 
     
 @dataclass(kw_only=True)
-class Doc(AstNode, HasChildren[BlockNode]):
+class Doc(BlockContainer[Block]):
     tag: str = 'doc'
-    children: Sequence[BlockNode] = field(default_factory=list)
     references: Dict[str, Reference] = field(default_factory=dict)
     auto_references: Dict[str, Reference] = field(default_factory=dict)
     footnotes: Dict[str, Footnote] = field(default_factory=dict)
 
-    def iter_children(self) -> Iterator[BlockNode]:
-        yield from self.children
-
-    def first_child(self) -> BlockNode | None:
-        return self.children[0] if self.children else None
-
-    def last_child(self) -> BlockNode | None:
-        return self.children[-1] if self.children else None
 

@@ -239,7 +239,7 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
     def in_tags[T: AstNode](
         self,
         wrapper: NormalElement,
-        node: HasChildren[T],
+        node: HasChildren,
         context: HTMLRenderContext,
         newlines: int,
     ):
@@ -252,7 +252,7 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
     
     def render_children[T: AstNode](
         self, 
-        node: HasChildren[T], 
+        node: HasChildren, 
         context: HTMLRenderContext
     ) -> str:
         return ''.join(
