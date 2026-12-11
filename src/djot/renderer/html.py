@@ -70,6 +70,9 @@ from djot.ast import (
     get_string_content,
     Visitor,
 )
+from .utils import (
+    escape_html_attribute,
+)
 
 class NormalElement(NamedTuple):
     open_tag: str
@@ -121,7 +124,6 @@ class HTMLRenderContext:
 
 class HTMLRenderer(Visitor[HTMLRenderContext, str]):
     RE_NEEDS_ESCAPE = re.compile(r'[&<>]')
-    RE_NEEDS_ESCAPE_ATTR = re.compile(r'[&<>"]')
     RE_END_P = re.compile(r'</p>([\r\n])*$')
 
     def escape(self, s: str) -> str:
@@ -134,16 +136,6 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
         else:
             return s
 
-    def escape_attribute(self, s: str) -> str:
-        if self.RE_NEEDS_ESCAPE_ATTR.search(s):
-            return (
-                s.replace('&', '&amp;')
-                .replace('<', '&lt;')
-                .replace('>', '&gt;')
-                .replace('"', '&quot;')
-            )
-        else:
-            return s
 
     def render_attributes(
         self,
@@ -170,7 +162,7 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
             return ''
         
         return ' ' + ' '.join(
-            f'{k}="{self.escape_attribute(v)}"'
+            f'{k}="{escape_html_attribute(v)}"'
             for k, v in builder.items()
         )
 
@@ -236,7 +228,7 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
             close_tag=self.close_tag(tag),
         )
 
-    def in_tags[T: AstNode](
+    def in_tags(
         self,
         wrapper: NormalElement,
         node: HasChildren,
@@ -336,7 +328,7 @@ class HTMLRenderer(Visitor[HTMLRenderContext, str]):
 
         lang = ''
         if node.lang:
-            lang = f' class="language={self.escape_attribute(node.lang)}"'
+            lang = f' class="language={escape_html_attribute(node.lang)}"'
 
         result.append(f'<code{lang}>')
         result.append(self.escape(node.text))
