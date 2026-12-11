@@ -1,7 +1,9 @@
-from .parser import (
-    parse,
-    ASTBuilder,
-    render_ast,
+
+from .common import (
+    Alignment,
+    unescape_djot,
+    Pos,
+    SourceLoc,
 )
 from .block import (
     EventParser,
@@ -9,12 +11,10 @@ from .block import (
 from .event import (
     Event,
 )
-
-from .common import (
-    Alignment,
-    unescape_djot,
-    Pos,
-    SourceLoc,
+from .parser import (
+    parse,
+    ASTBuilder,
+    render_ast,
 )
 
 from .ast import (

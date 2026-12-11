@@ -15,12 +15,13 @@ pip install djot-py
 To parse text into an AST, call `parse`:
 
 ```python
-from djot import parse
+from djot import parse, render_html
 
 ast = parse("hi there\nfriend\n\nnew para")
+output = render_html(ast)
 ```
 
-To parse text into events:
+### Parse text into events
 
 ```python
 from djot import EventParser
@@ -34,27 +35,53 @@ for event in parser.parse():
     print(event)
 ```
 
-There are no rendering features available currently. Will be added in the future.
+### Parse events into AST
+
+```python
+from djot import EventParser, ASTBuilder
+
+text = "hello *world*\n\nfoo"
+
+parser = EventParser(text)
+
+builder = ASTBuilder()
+ast = builder.build(parser.source_text, parser.parse())
+```
+
+Or use the `parse` function in one-shot:
+
+```python
+from djot import parse
+
+ast = parse(text)
+```
+
+### Render
+
+There are 3 rederers currently:
+
+- HTML renderer
+- Djot renderer formats the source file.
+- Markdown renderder
+
+```python
+from djot import render_html, render_djot, render_markdown, parse
+
+text = "hello *world*\n\nfoo"
+ast = parse(text)
+
+html = render_html(ast)
+djot = render_djot(ast)
+markdown = render_markdown(ast)
+```
+
+Note: markdown renderer is lossy. Block attributes are not preserved.
 
 ## Differences from Djot.js
 
 - Support for comment is deliberately dropped.
 
-### Comment
-
-Comment should not be mixed with attributes.
-
-I hope there's a specific comment syntax in the future. For example, there could be two types of comments:
-
-- Line comment appeared at the end of each line, using symbols like `%%`
-- Block comment wrapped in `%%%`, similar to code block.
-
-### List
-
-This is not hard to implement. However, too much choices might introduce future ambiguity.
-I prefere simplicity rather than feature-rich. For example, Typst style simply uses `-` and `+`. Leave styling to a renderer. And block attributes could be used to convey some basic styling information.
-
-## Proposal for new syntax
+## TODO for new syntax
 
 ### Blockquote
 
@@ -67,53 +94,5 @@ This is a blockquote.
 >>>
 ```
 
-Will this simplify the parsing algorithm and make composing blockquote less tedious?
-
-## Chunk-based Advancement
-
-Djot.js adopt a strict line-based advancement. Traditional compiler adopts a character-based advancement.
-Markup languages like djot/markdown fall into neither of them. Each parsing step might span a char, half a line,
-or several lines. I call it chunk-based advancement. This idea might be already discussed in compiler theory.
-I'm not sure since I haven't read enough theoretical books.
-
-## The lifecycle of state-driven vs syntax-drive elements
-
-Most block elements in djot (and also Markdown) are impplicitly closed elements.
-They cannot be closed until a new element is visible.
-That's the purpose of the `close` callback method,
-passively closing previous elements.
-There are a few exceptoions, however, like fenced div and code block, 
-which are syntactically difference from other elements.
-
-Containers likes table, list, paragraph do not have explicit closure symbol. 
-You don't know they are terminated until you see a new element. 
-That is, they don't know they are dead until new element is born.
-That's why then are closed mostly in `on_close` method: you have
-no way to figure out whether a container reached its end of life
-until you are ready to push a new sibling container.
-It's similar to how UI view works on iOS (or Android): a view does
-not know it might be destroyed until a new view is pushed on stack,
-hence `viewWillDisappear` triggered.
-For such elmenents, `continue` method of the container 
-could only tell whether it should yield to inner element or
-stop immediately.
-They could never tell whether they reached the end of life because
-there are no such markup for such hints.
-
-Those elements are expclitly close with closing markup.
-Their presence interrupted the meaning of `open`, `continue` and `close` workflow.
-Those elements deserve special treatment.
-
-However, fenced div and code block are one of few exceptions with
-a clear physical border declaring itself "I find myself reaching the end of life". `continue` could detect whether it should
-close itself in addition to yielding to inner element or stopping immediately.
-
-So a simple boolean value returned from `continue` 
-could hardly expression those state. 
-Those syntax-driven should at least return 3 states:
-
-- `CONTINUE`: yield to inner element
-- `STOP`: I cannot continue on the new element. But we should delay closing myself until we are sure there are no lazy content.
-- `CLOSE`: Find closing markup so I could be closed immediately.
 
 
