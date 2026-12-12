@@ -71,96 +71,19 @@ from djot.ast import (
 )
 
 from .list_number import format_number
-
-PATT_DJOT_PUNCT = re.compile(r"""([~`'"${}\[\]^<>\\*_|]|-(?=-)|!(?=\[)|\.(?=\.))""")
-PATT_LEADING_HASH = re.compile(r'^#')
+from .utils import (
+    AttrPlacement,
+    attr_placement,
+    verbatim_delim,
+    is_indent_or_newline,
+    begins_with_whitespace,
+    ends_with_whitespace,
+    escape_djot,
+)
+from .renderer import BaseRenderer
 
 # Equivalent to JS regex `\w`, or [A-Za-z0-9_]
 WORD_CHARS = frozenset(string.ascii_letters + string.digits + '_')
-SPACE_CR_LF = frozenset(' \r\n')
-
-class AttrPlacement(Enum):
-    BEFORE_BLOCK = auto()
-    AFTER_INLINE = auto()
-
-def attr_placement(node: AstNode) -> AttrPlacement:
-    """按节点类型决定属性放块前还是行内后。"""
-    return (
-        AttrPlacement.BEFORE_BLOCK
-        if isinstance(node, Block)
-        else AttrPlacement.AFTER_INLINE
-    )
-
-
-def escape(s: str, starting_new_block: bool) -> str:
-    # Add \ to djot puntucations.
-    s = PATT_DJOT_PUNCT.sub(r'\\\1', s)
-    # If starting a new block, escape leading #
-    if starting_new_block:
-        s = PATT_LEADING_HASH.sub(r'\\#', s)
-
-    return s
-
-def is_whitespace(node: Inline) -> bool:
-    return isinstance(node, (SoftBreak, HardBreak))
-
-def begins_with_whitespace(node: HasChildren) -> bool:
-    first_child = node.first_child()
-    return (
-        isinstance(first_child, Inline)
-        and is_whitespace(first_child)
-    )
-
-def ends_with_whitespace(node: HasChildren) -> bool:
-    last_child = node.last_child()
-    return (
-        isinstance(last_child, Inline)
-        and is_whitespace(last_child)
-    )
-
-PATT_BACKTICK = re.compile(r'(`+)')
-
-def verbatim_delim(node: HasText, minticks: int) -> str:
-    """
-    Determine verbatim delimiter based on how many
-    literal backtick in the enclosed text.
-
-    As the enclosing delimiter should always have
-    more backtick chars than thosee encountered in
-    the enclosed text, we should find out the each
-    consecutive sequence of literal backtick chars
-    used in text and ensure the enclosing delimiter
-    does not conflict with them.
-
-    For example, if content is '`` var ``', the
-    default one backtick is enough to enclose it.
-    However, if the content is like '` var `` print ```',
-    we have to use four backticks as delimiter.
-    """
-    backtick_groups: List[str] = PATT_BACKTICK.findall(node.text)
-
-    backtick_group_lens = {
-        len(group)
-        for group in backtick_groups
-    }
-
-    numtick = minticks
-    while numtick in backtick_group_lens:
-        numtick += 1
-
-    return '`' * numtick
-
-def is_indent_or_newline(s: str) -> bool:
-    """Equivalent to /^[ \\r\\n]+$/ in JS implementation"""
-    return bool(s) and all(ch in SPACE_CR_LF for ch in s)
-
-def is_wrap_barrier(s: str) -> bool:
-    """Equivalent to /^[ \\r\\n]+$/ in JS implementation, plus hard line breaks."""
-    if not s:
-        return False
-    if s == "\\\n":
-        return True
-    return all(ch in SPACE_CR_LF for ch in s)
 
 @dataclass(slots=True)
 class DjotLayoutState:
@@ -229,7 +152,7 @@ class DjotLayoutState:
             self.cr()
 
     def out(self, s: str):
-        self.lit(escape(s, self.starting_new_block()))
+        self.lit(escape_djot(s, self.starting_new_block()))
 
     def cr(self):
         # add \n only not at line start
@@ -402,8 +325,10 @@ class DjotLayoutState:
         return len(s) > 0 and s[-1] in WORD_CHARS
     
 
-class DjotRenderer(Visitor[DjotLayoutState, None]):
-    
+class DjotRenderer(BaseRenderer, Visitor[DjotLayoutState, None]):
+    """
+    DjotRenderer renders AST back to djot format.
+    """
 
     def __init__(
         self,
@@ -521,6 +446,18 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
         self.render_node(doc, ctx)
         return ''.join(ctx.buffer)
 
+    def render_node(self, node: AstNode, ctx: DjotLayoutState):
+        ctx.do_blank_lines()
+
+        if node.attributes and attr_placement(node) == AttrPlacement.BEFORE_BLOCK:
+            self._render_attributes(node, ctx)
+            ctx.cr()
+
+        self.visit(node, ctx)
+
+        if node.attributes and attr_placement(node) == AttrPlacement.AFTER_INLINE:
+            self._render_attributes(node, ctx)
+
     def render_children(self, node: HasChildren, ctx: DjotLayoutState):
         for child in node.iter_children():
             self.render_node(child, ctx)
@@ -548,18 +485,6 @@ class DjotRenderer(Visitor[DjotLayoutState, None]):
             # Table elements won't trigger this because
             # wrapping is temporarily disabled for table.
             ctx.wrap()
-
-    def render_node(self, node: AstNode, ctx: DjotLayoutState):
-        ctx.do_blank_lines()
-
-        if node.attributes and attr_placement(node) == AttrPlacement.BEFORE_BLOCK:
-            self._render_attributes(node, ctx)
-            ctx.cr()
-
-        self.visit(node, ctx)
-
-        if node.attributes and attr_placement(node) == AttrPlacement.AFTER_INLINE:
-            self._render_attributes(node, ctx)
 
 
     def fallback(self, node: AstNode, context: DjotLayoutState) -> None:

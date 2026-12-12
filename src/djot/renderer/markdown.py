@@ -74,6 +74,7 @@ from .utils import (
     attr_placement,
     AttrPlacement,
 )
+from .renderer import BaseRenderer
 
 @dataclass(slots=True)
 class MarkdownRenderContext:
@@ -339,7 +340,7 @@ def table_separator_row(head_row: Row) -> str:
 
     return ''.join(result)
 
-class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
+class MarkdownRenderer(BaseRenderer, Visitor[MarkdownRenderContext, None]):
 
     def _render_inline_container(
         self,
@@ -355,16 +356,10 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
         )
         context.lit(delim)
 
-    
-
     def render(self, doc: Doc) -> str:
         ctx = MarkdownRenderContext()
         self.render_node(doc, ctx)
         return ''.join(ctx.buffer)
-
-    def render_children(self, node: HasChildren, ctx: MarkdownRenderContext):
-        for child in node.iter_children():
-            self.render_node(child, ctx)
 
     def render_node(self, node: AstNode, ctx: MarkdownRenderContext):
         ctx.do_blank_lines()
@@ -380,6 +375,9 @@ class MarkdownRenderer(Visitor[MarkdownRenderContext, None]):
             attr = render_attributes(node)
             ctx.lit(attr)
 
+    def render_children(self, node: HasChildren, ctx: MarkdownRenderContext):
+        for child in node.iter_children():
+            self.render_node(child, ctx)
 
     def fallback(self, node: AstNode, context: MarkdownRenderContext) -> None:
         raise Exception(f'No renderer defined  for node type {node.tag}')
