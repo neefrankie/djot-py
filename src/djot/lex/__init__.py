@@ -2,6 +2,7 @@ from .cursor import (
     Cursor,
     LineContext,
     find,
+    normalize_text,
 )
 from .attr import (
     parse_raw_attribute,

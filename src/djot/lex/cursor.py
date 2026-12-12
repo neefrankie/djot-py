@@ -46,6 +46,13 @@ class LineContext(NamedTuple):
     def __repr__(self) -> str:
         return f'Line(start={self.start}, end={self.end})'
 
+def normalize_text(text: str) -> str:
+    text = text.replace('\r\n', '\n')
+    if text and text[-1] != '\n':
+        text += '\n'
+
+    return text
+
 class Cursor:
 
     # Match the whole line:
@@ -73,11 +80,7 @@ class Cursor:
     _DOT_PAREN = ').'
     
     def __init__(self, src: str) -> None:
-        src = src.replace('\r\n', '\n')
-        if src and src[-1] != '\n':
-            src += '\n'
-
-        self.src = src
+        self.src = normalize_text(src)
         
         self.length = len(src)
 
