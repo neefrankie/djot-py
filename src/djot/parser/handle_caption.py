@@ -42,12 +42,18 @@ class CaptionHandler(Handler):
         # So if caption is inside div, it is treated as figure caption,
         # even if it follows a table.
         if isinstance(pframe, DivFrame):
-            return Caption(
+            cap =  Caption(
                 attributes=frame.attributes.build(),
                 pos=pos,
                 children=frame.pop_inline_children(),
                 kind=CaptionKind.FIGURE
             )
+
+            if pframe.name == 'figure':
+                pframe.caption= cap
+                return None
+
+            return cap
 
         last_node = state.last_node
         if isinstance(last_node, Table):

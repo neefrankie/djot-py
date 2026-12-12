@@ -62,7 +62,13 @@ class Caption(BlockContainer[Inline]):
     
 @dataclass(kw_only=True)
 class Figure(BlockContainer[Block]):
+    caption: Caption | None = None
     tag: str = 'figure'
+
+    def iter_children(self) -> Iterator[AstNode]:
+        yield from self.children
+        if self.caption:
+            yield self.caption
 
 
 @dataclass(kw_only=True)

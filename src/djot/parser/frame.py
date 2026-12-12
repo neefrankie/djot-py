@@ -20,6 +20,7 @@ from djot.ast import (
     CheckboxStatus,
     Row,
     Cell,
+    Caption,
     get_string_content,
 )
 
@@ -131,6 +132,7 @@ class SectionFrame(Frame):
 @dataclass(slots=True)
 class DivFrame(Frame):
     name: str = ''
+    caption: Caption | None = None
 
     @property
     def is_figure(self) -> bool:

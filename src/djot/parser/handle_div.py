@@ -42,6 +42,7 @@ class DivHandler(Handler):
                 attributes=frame.attributes.build(),
                 pos=pos,
                 children=frame.pop_block_children(),
+                caption=frame.caption,
             )
         
         return Div(
