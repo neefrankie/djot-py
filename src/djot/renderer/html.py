@@ -676,9 +676,3 @@ class HTMLRenderer(BaseRenderer, Visitor[HTMLRenderContext, str]):
 def render_html(ast: Doc) -> str:
     renderer = HTMLRenderer()
     return renderer.render(ast)
-    
-
-                
-
-                
-
