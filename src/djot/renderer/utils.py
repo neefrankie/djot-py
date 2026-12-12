@@ -18,7 +18,7 @@ SPACE_CR_LF = frozenset(' \r\n')
 PATT_DJOT_PUNCT = re.compile(r"""([~`'"${}\[\]^<>\\*_|]|-(?=-)|!(?=\[)|\.(?=\.))""")
 PATT_LEADING_HASH = re.compile(r'^#')
 RE_NEEDS_ESCAPE_ATTR = re.compile(r'[&<>"]')
-
+RE_NEEDS_ESCAPE_HTML = re.compile(r'[&<>]')
 
 def escape_djot(s: str, starting_new_block: bool) -> str:
     # Add \ to djot puntucations.
@@ -36,6 +36,16 @@ def escape_html_attribute(s: str) -> str:
             .replace('<', '&lt;')
             .replace('>', '&gt;')
             .replace('"', '&quot;')
+        )
+    else:
+        return s
+
+def escape_html_text(s: str) -> str:
+    if RE_NEEDS_ESCAPE_HTML.search(s):
+        return (
+            s.replace('&', '&amp;')
+            .replace('<', '&lt;')
+            .replace('>', '&gt;')
         )
     else:
         return s
