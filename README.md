@@ -12,19 +12,35 @@ pip install djot-py
 
 ## API
 
-To parse text into an AST, call `parse`:
-
 ```python
-from djot import parse, render_html
+from djot import Djot
 
-ast = parse("hi there\nfriend\n\nnew para")
-output = render_html(ast)
+djot = Djot()
+output = djot.render("hello *world*\n\nfoo")
 ```
 
-### Parse text into events
+By default it renders to HTML.
+
+There are other renderers:
+
+- `DjotRenderer`
+- `MarkdownRenderer`
 
 ```python
-from djot import EventParser
+djot = Djot(renderer=MarkdownRenderer())
+output = djot.render("hello *world*\n\nfoo")
+```
+
+If you needs more custimization, you should take these steps:
+
+- Parse source text into an events.
+- Build an AST from events.
+- Render AST to formats needed.
+
+### Events API
+
+```python
+from djot import EventParser, parse_events
 
 text = "hello *world*\n\nfoo"
 
@@ -33,49 +49,89 @@ parser = EventParser(text)
 # The parse method returns an iterator of events.
 for event in parser.parse():
     print(event)
+
+# Or equivalent:
+events, source = parse_events(text)
 ```
 
-### Parse events into AST
+### AST API
+
+To parse text into an AST, call `parse`:
+
+```python
+from djot import parse
+
+ast = parse("hi there\nfriend\n\nnew para")
+```
+
+Or you can build an AST from events:
 
 ```python
 from djot import EventParser, ASTBuilder
 
 text = "hello *world*\n\nfoo"
 
-parser = EventParser(text)
+events = EventParser(text).parse()
 
 builder = ASTBuilder()
-ast = builder.build(parser.source_text, parser.parse())
+ast = builder.build(events)
 ```
 
-Or use the `parse` function in one-shot:
+If you need to inspect the AST, import the AST node:
 
 ```python
-from djot import parse
-
-ast = parse(text)
+from djot import (
+    AstNode,
+    Para,
+    Doc,
+    # ...
+)
 ```
 
-### Render
-
-There are 3 rederers currently:
-
-- HTML renderer
-- Djot renderer formats the source file.
-- Markdown renderder
+There's a `Visitor` interface for traversing the AST:
 
 ```python
-from djot import render_html, render_djot, render_markdown, parse
+from djot import Visitor
 
-text = "hello *world*\n\nfoo"
-ast = parse(text)
+@dataclass
+class MyContext:
+    pass
 
-html = render_html(ast)
-djot = render_djot(ast)
-markdown = render_markdown(ast)
+class MyVisitor(Visitor[MyContext, str]):
+    def doc(self, node: Doc, ctx: MyContext) -> str:
+        pass
+    # and all the rest node types should be implemented.
 ```
 
-Note: markdown renderer is lossy. Block attributes are not preserved.
+There's a simpler function to walk the AST:
+
+```python
+from djot import walk
+
+for node in walk(ast):
+    pass
+```
+
+### Renderers
+
+To render AST, use any of the built-in renderers:
+
+```python
+from djot import (
+    HTMLRenderer,
+    DjotRenderer,
+    MarkdownRenderer
+)
+
+html = HTMLRenderer().render(ast)
+
+djot = DjotRenderer().render(ast)
+
+markdown = MarkdownRenderer().render(ast)
+```
+
+More renderers will be added in the future.
+
 
 ## Differences from Djot.js
 
