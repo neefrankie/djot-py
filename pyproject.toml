@@ -1,6 +1,6 @@
 [project]
 name = "djot-py"
-version = "0.3.0"
+version = "0.4.0"
 description = "A pure Python implementation of the Djot markup language"
 readme = "README.md"
 authors = [
