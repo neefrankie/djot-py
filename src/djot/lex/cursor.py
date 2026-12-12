@@ -82,7 +82,7 @@ class Cursor:
     def __init__(self, src: str) -> None:
         self.src = normalize_text(src)
         
-        self.length = len(src)
+        self.length = len(self.src)
 
         # Current line context
         self._pos = -1
