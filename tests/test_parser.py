@@ -28,7 +28,6 @@ from djot.ast import (
     Section,
     Footnote,
     Verbatim,
-    RawInline,
     InlineMath,
     DisplayMath,
     NonBreakingSpace,
@@ -56,7 +55,6 @@ from djot.common import (
     Alignment,
     OrdinalKind,
     OrderedListDelimiter,
-    OrderedListStyle,
     BulletKind,
 )
 from djot.parser import (
