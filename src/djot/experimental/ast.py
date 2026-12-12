@@ -1,6 +1,5 @@
 from abc import ABC
 from dataclasses import dataclass, field, replace
-from enum import Enum
 from typing import Dict, Iterator, Optional, Sequence, Union
 
 from djot.common import (
@@ -9,12 +8,14 @@ from djot.common import (
     Alignment,
 )
 
-from .enum import (
+from djot.ast.enum import (
     CaptionKind,
     CheckboxStatus,
     OLStyle,
     SmartPunctType,
 )
+
+# This minics the original djot.js implementation.
 
 type Attributes = Dict[str, str]
 
