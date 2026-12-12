@@ -1,11 +1,18 @@
 from .common import (
     Alignment,
-    unescape_djot,
     Pos,
     SourceLoc,
 )
 from .event import (
     Event,
+    Action,
+    BlockContainer,
+    BlockLeaf,
+    VerbatimKind,
+    InlineContainer,
+    InlineLeaf,
+    AttrKind,
+    EventKind
 )
 from .block import (
     EventParser,
@@ -85,4 +92,6 @@ from .ast import (
     Url,
     Verbatim,
     Visitor,
+    walk,
 )
+from .djot import Djot
