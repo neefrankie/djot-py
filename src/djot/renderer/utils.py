@@ -29,6 +29,18 @@ def escape_djot(s: str, starting_new_block: bool) -> str:
 
     return s
 
+def escape_typst(text: str) -> str:
+    # 转义 Typst 中容易触发标记或函数调用的常见符号
+    table = str.maketrans({
+        "\\": "\\\\",
+        "#": "\\#",
+        "*": "\\*",
+        "_": "\\_",
+        "@": "\\@",
+        "$": "\\$",
+    })
+    return text.translate(table)
+
 def escape_html_attribute(s: str) -> str:
     if RE_NEEDS_ESCAPE_ATTR.search(s):
         return (
