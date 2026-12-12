@@ -1,1 +1,4 @@
-from .parser import EventParser
+from .parser import (
+    EventParser,
+    parse_events
+)

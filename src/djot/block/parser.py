@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Iterator, List, Optional
+from typing import Iterator, List, Optional, Tuple
 
 from djot.lex.cursor import Cursor
 from djot.event import (
@@ -553,3 +553,7 @@ class EventParser:
             logger.debug(f'{self.state.cursor.pos}. Close frame event: {event}')
             yield event
 
+def parse_events(source: str) -> Tuple[Iterator[Event], str]:
+    """Parse events from source text."""
+    parser = EventParser(source)
+    return parser.parse(), parser.source_text
