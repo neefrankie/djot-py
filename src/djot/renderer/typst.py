@@ -12,7 +12,6 @@ from djot.logger import logger
 from djot.ast import (
     AstNode,
     HasText,
-    HasChildren,
     Doc,
     Reference,
     Footnote,
@@ -64,18 +63,11 @@ from djot.ast import (
     Delete,
     DoubleQuoted,
     SingleQuoted,
-    get_string_content,
     Visitor,
 )
 
-from .list_number import format_number
 from .utils import (
-    AttrPlacement,
-    attr_placement,
     verbatim_delim,
-    is_indent_or_newline,
-    begins_with_whitespace,
-    ends_with_whitespace,
     escape_typst,
 )
 from .renderer import BaseRenderer
@@ -93,11 +85,11 @@ class FootnoteIdGenerator:
 
     def generate(self, label: str) -> Tuple[str, bool]:
         if label in self.label_ids:
-            return f'fn{self.label_ids[label]}', False
+            return f'fn{self.label_ids[label]}', True
         else:
             id_ = next(self.counter)
             self.label_ids[label] = id_
-            return f'fn{self.label_ids[label]}', True
+            return f'fn{self.label_ids[label]}', False
 
 @dataclass(slots=True)
 class TypeRenderContext:
@@ -107,6 +99,8 @@ class TypeRenderContext:
     fn_id_generator: FootnoteIdGenerator = field(default_factory=FootnoteIdGenerator)
 
     softbreak_disabled: bool = False
+
+    loose: bool = True
 
     prefixes: List[str] = field(default_factory=list)
     prefix_end_col: int = 0
@@ -126,6 +120,15 @@ class TypeRenderContext:
             yield
         finally:
             self.softbreak_disabled = False
+
+    @contextmanager
+    def loose_state(self, new_loose: bool):
+        old = self.loose
+        self.loose = new_loose
+        try:
+            yield
+        finally:
+            self.loose = old
 
     def get_reference_dest(self, label: str) -> str | None:
         reference = self.references.get(label, None)
@@ -191,19 +194,6 @@ class TypeRenderContext:
         self._add_newline()
 
     def _trim_trailing_space(self):
-        """
-        remove spaces after prefix
-        This ensure a blanline inside a parent container
-        does not have trailing space.
-        Typical ussage is inside blockquote:
-
-        > Para1
-        >
-        > Para2
-
-        _add_newline() method will produce '> '  on second line.
-        This will remove the trailing space before turning to the third line.    
-        """
         
         while self.buffer:
             last = self.buffer[-1]
@@ -225,14 +215,6 @@ class TypeRenderContext:
         self.column = 0
         self.buffer.append('\n')
 
-        # Add any prefix to the new line.
-        # For example, when inside a blockquote,
-        # newline is not absolutely blank.
-        # Each newline if prefixed by >
-        # It should looks like:
-        # 
-        # \n
-        # >
         if self.prefixes:
             self._add_prefix()
 
@@ -258,6 +240,20 @@ class TypeRenderContext:
             self.newline() # add \n again and any prefix to next line.
             self.needs_blankline = False
 
+    def add_blankline_if_missing(self):
+        if not self.buffer:
+            return
+
+        if self.buffer[-1] != '\n':
+            self.cr()
+            self.newline()
+
+        if len(self.buffer) < 2:
+            return
+
+        if self.buffer[-2] != '\n':
+            self.newline()
+
 
     def space(self):
         self.lit(' ')
@@ -281,7 +277,7 @@ class TypeRenderContext:
         return len(s) > 0 and s[-1] in WORD_CHARS
     
 
-class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
+class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
     """
     TypestRenderer renders AST to Typst document.
 
@@ -324,11 +320,13 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         return ''.join(ctx.buffer)
 
     def render_node(self, node: AstNode, ctx: TypeRenderContext):
+        print(f'render enter {node.tag}, blankline: {ctx.needs_blankline}')
         ctx.do_blank_lines()
 
         self.visit(node, ctx)
+        print(f'render leave {node.tag}')
 
-    def render_children2(self, children: Iterable[AstNode], ctx: TypeRenderContext):
+    def render_children(self, children: Iterable[AstNode], ctx: TypeRenderContext):
         for child in children:
             self.render_node(child, ctx)
 
@@ -336,39 +334,23 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         raise Exception(f'No renderer defined  for node type {node.tag}')
 
     def doc(self, node: Doc, context: TypeRenderContext) -> None:
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         
-        context.reset_prefixes()
-        # add newline at EOF.
-        # However, if there's already a newline char at end,
-        # no newline will be added.
-        context.cr() 
-
-        if node.references:
-            context.cr()
-            context.newline()
-
-        for ref in node.references.values():
-            self.render_node(ref, context)
-
-        # Here we don't need to manually set cr and newline,
-        # since if footnote exists, there should be some block
-        # in the doc, which will leave needs_blankline to True.
-        for footnote in node.footnotes.values():
-            self.render_node(footnote, context)
-
         context.reset_prefixes()
         context.cr()
 
     def para(self, node: Para, context: TypeRenderContext) -> None:
-        self.render_children2(node.children, context)
-        context.blankline()
+        if context.loose:
+            self.render_children(node.children, context)
+            context.blankline()
+        else:
+            self.render_children(node.children, context)
 
     def heading(self, node: Heading, context: TypeRenderContext) -> None:
         equals = '=' * node.level
         context.lit(equals + ' ')
         with context.disabled_softbreak():
-            self.render_children2(node.children, context)
+            self.render_children(node.children, context)
         context.blankline()
 
     def thematic_break(self, node: ThematicBreak, context: TypeRenderContext) -> None:
@@ -376,11 +358,11 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         context.blankline()
 
     def section(self, node: Section, context: TypeRenderContext) -> None:
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
 
     
     def div(self, node: Div, context: TypeRenderContext) -> None:
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.blankline()
 
     def figure(self, node: Figure, context: TypeRenderContext) -> None:
@@ -388,14 +370,21 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         
         context.push_prefix('  ')
         if node.children:
+            # NOTE: there's a problem with image.
+            # Image is inline and wrapped in Para,
+            # which will turn blankline on.
+            # However, there's actaully nothing followed
+            # because image will not open new blocks.
+            # It will affect how caption is rendered.
+            # So manually turn it off.
             context.cr()
-            self.render_children2(node.children, context)
+            self.render_children(node.children, context)
+            context.blankline(False)
             context.lit(',')
         if node.caption:
             context.cr()
-            context.lit('caption: ')
-            self.render_children2(node.caption.children, context)
-            context.lit(',')
+            self.caption(node.caption, context)
+            
         context.pop_prefix()
         context.cr()
         context.lit(')')
@@ -426,7 +415,8 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
     def block_quote(self, node: BlockQuote, context: TypeRenderContext) -> None:
         context.lit('#quote()[')
         context.cr()
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
+        context.cr()
         context.lit(']')
         context.blankline()
 
@@ -442,7 +432,7 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             context.blankline(False)
             context.space()
             context.push_prefix('  ')
-            self.render_children2(item.children, context)
+            self.render_children(item.children, context)
             context.pop_prefix()
 
         context.blankline()
@@ -458,7 +448,7 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             context.blankline(False)
             context.space()
             context.push_prefix('  ')
-            self.render_children2(item.children, context)
+            self.render_children(item.children, context)
             context.pop_prefix()
 
         context.blankline()
@@ -478,7 +468,7 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             context.lit(f'- [{check_marker}]')
             context.space()
             context.push_prefix(' ' * 6)
-            self.render_children2(item.children, context)
+            self.render_children(item.children, context)
             context.pop_prefix()
 
         if not loose:
@@ -509,38 +499,40 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
 
         context.lit('#table(')
         context.push_prefix('  ')
+        
         context.cr()
 
         col = 0
         if rows:
             col = len(rows[0].children)
         context.lit(f'columns: {col},')
-
+        
         for row in rows:
+            context.cr()
+
             if row.head:
                 context.lit('table.header(')
+                context.push_prefix('  ')
+                context.cr()
 
             for j, cell in enumerate(row.children):
                 if j != 0:
                     context.space()
 
                 if cell.align != Alignment.DEFAULT:
-                    context.lit(f'table.cell({cell.align.value})')
+                    context.lit(f'table.cell(align: {cell.align.value})')
                 context.lit('[')
-                self.render_children2(cell.children, context)
+                self.render_children(cell.children, context)
                 context.lit('],')
 
             if row.head:
+                context.pop_prefix()
+                context.cr()
                 context.lit('),')
 
-            # Newline at row end.
-            context.cr()
-
-        if caption and caption.children:
-            context.newline()
-            self.render_node(caption, context)
 
         context.pop_prefix()
+        context.cr()
         context.lit(')')
 
         if caption:
@@ -548,6 +540,8 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             context.cr()
             self.caption(caption, context)
             context.pop_prefix()
+            context.cr()
+            context.lit(')')
         
         context.blankline()
 
@@ -576,11 +570,12 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
     def inline_math(self, node: InlineMath, context: TypeRenderContext) -> None:
         # Use mitex to wrap latex since typst math
         # is not latex math.
-        context.lit('#mi"')
+        context.lit('#mi("')
         context.lit(node.text)
         context.lit('")')
 
     def display_math(self, node: DisplayMath, context: TypeRenderContext) -> None:
+        context.add_blankline_if_missing()
         context.lit('#mitex(`')
         context.cr()
         context.lit(node.text)
@@ -599,6 +594,7 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
     def footnote_reference(self, node: FootnoteReference, context: TypeRenderContext) -> None:
         # #footnote[https://typst.app/app] <fn>
         # @fn or #footnote(<fn>)
+        print(f'start handle footnote: {node.text}')
         label = node.text
         fnref, has_seen = context.fn_id_generator.generate(label)
         if has_seen:
@@ -607,22 +603,26 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             context.lit('#footnote[')
             fn = context.footnotes.get(label, None)
             if fn:
+                # NOTE: here it might render any blocks, 
+                # turning needs_blankline to True, which is not desired.
                 self.footnote(fn, context)
             context.lit(f']')
             context.space()
             context.lit(f'<{fnref}>')
+
+        print(f'end handle footnote: {node.text}')
 
     def smart_punctuation(self, node: SmartPunctuation, context: TypeRenderContext) -> None:
         context.lit(node.text)
 
     def emph(self, node: Emph, context: TypeRenderContext) -> None:
         context.lit('_')
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit('_')
 
     def strong(self, node: Strong, context: TypeRenderContext) -> None:
         context.lit('*')
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit('*')
 
     def link(self, node: Link, context: TypeRenderContext) -> None:
@@ -630,22 +630,27 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         # #link("https://example.com")[
         #   See example.com
         # ]
-        context.lit('#link(')
-
+        context.lit('#link("')
+        context.push_prefix('  ')
         if node.reference:
             dest = context.get_reference_dest(node.reference)
             if dest:
-                context.lit(f'"{dest}"')
+                context.lit(dest)
             else:
                 logger.warning(f'Reference {node.reference} not found')
         elif node.destination:
             context.lit(node.destination)
-        context.lit(')')
+        context.lit('")')
         context.lit('[')
-        self.render_children2(node.children, context)
+        context.cr()
+        self.render_children(node.children, context)
+        context.pop_prefix()
+        context.cr()
         context.lit(']')
 
     def image(self, node: Image, context: TypeRenderContext) -> None:
+        # image("url")
+        # alt and title are dropped.
         context.lit('image(')
         if node.reference:
             dest = context.get_reference_dest(node.reference)
@@ -660,42 +665,42 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
 
     def span(self, node: Span, context: TypeRenderContext) -> None:
         context.lit('[')
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit(']')
 
     def mark(self, node: Mark, context: TypeRenderContext) -> None:
         context.lit('#highlighted[')
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit(']')
 
     def superscript(self, node: Superscript, context: TypeRenderContext) -> None:
         context.lit('#sup[')
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit(']')
 
     def subscript(self, node: Subscript, context: TypeRenderContext) -> None:
         context.lit('#sub[')
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit(']')
 
     def insert(self, node: Insert, context: TypeRenderContext) -> None:
         context.lit('#underline[')
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit(']')
 
     def delete(self, node: Delete, context: TypeRenderContext) -> None:
         context.lit('#strike[')
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit(']')
 
     def double_quoted(self, node: DoubleQuoted, context: TypeRenderContext) -> None:
         context.lit('"')
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit('"')
 
     def single_quoted(self, node: SingleQuoted, context: TypeRenderContext) -> None:
         context.lit("'")
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit("'")
 
 
@@ -709,10 +714,10 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         pass
 
     def term(self, node: Term, context: TypeRenderContext) -> None:
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
 
     def definition(self, node: Definition, context: TypeRenderContext) -> None:
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
 
     def row(self, node: Row, context: TypeRenderContext) -> None:
         pass
@@ -722,12 +727,13 @@ class TypestRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
 
     def caption(self, node: Caption, context: TypeRenderContext) -> None:
         context.lit('caption: [')
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
         context.lit('],')
 
     def footnote(self, node: Footnote, context: TypeRenderContext) -> None:
         context.blankline(False)
-        self.render_children2(node.children, context)
+        self.render_children(node.children, context)
+        context.blankline(False)
 
     def reference(self, node: Reference, context: TypeRenderContext) -> None:
         pass
@@ -738,5 +744,7 @@ def render_djot(
     *,
     wrap_width: int = 0
 ) -> str:
-    return TypestRenderer(wrap_width=wrap_width).render(doc)
+    return TypstRenderer(wrap_width=wrap_width).render(doc)
     
+def render_typst(doc: Doc) -> str:
+    return TypstRenderer().render(doc)

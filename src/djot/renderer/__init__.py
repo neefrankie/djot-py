@@ -14,3 +14,7 @@ from .markdown import (
     MarkdownRenderer,
     render_markdown
 )
+from .typst import (
+    TypstRenderer,
+    render_typst
+)
