@@ -1,7 +1,5 @@
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from enum import Enum, auto
-import re
 import string
 from typing import List
 
@@ -13,8 +11,6 @@ from djot.ast import (
     AstNode,
     HasText,
     HasChildren,
-    Inline,
-    Block,
     Doc,
     Reference,
     Footnote,
