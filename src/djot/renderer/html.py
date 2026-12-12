@@ -116,8 +116,19 @@ class HTMLRenderContext:
     def footnote_reference_attrs(self, label: str, index: int) -> Dict[str, str]:
         """Attribute on footnote reference."""
         attrs: Dict[str, str] = {}
+        # If a footnote reference is first seen,
+        # add a unique id so that it could be backlinked;
+        # otherwise do not add backlink.
+        # <sup id="fnref2" href="#fn2">2</sup>
+        # <sup>2</sup>
+        # 
+        # 2. <p id="fn2">Footnote definition<a href="#fnref2">↩︎</a></p>
+        # The second reference should not have backlink
+        # since ID is unique.
         if label not in self.fnref_id_emitted:
-            attrs['id'] = f'fnref{index}' # for backlink from footnote definition.
+            # for backlink from footnote definition.
+            # The presence of id indicates if it is first seen.
+            attrs['id'] = f'fnref{index}' 
             self.fnref_id_emitted.add(label)
 
         attrs['href'] = f'#fn{index}'
