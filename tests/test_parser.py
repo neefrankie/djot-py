@@ -580,14 +580,13 @@ class TestParseBlock(unittest.TestCase):
                                 )
                             ]
                         ),
-                        Caption(
-                            children=[
-                                Str(text='figure caption')
-                            ],
-                            kind=CaptionKind.FIGURE
-                        )
                     ],
-                    
+                    caption=Caption(
+                        children=[
+                            Str(text='figure caption')
+                        ],
+                        kind=CaptionKind.FIGURE
+                    )
                 )
             ]
         )
