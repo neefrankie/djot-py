@@ -1,22 +1,31 @@
-
 from .common import (
     Alignment,
     unescape_djot,
     Pos,
     SourceLoc,
 )
-from .block import (
-    EventParser,
-)
 from .event import (
     Event,
+)
+from .block import (
+    EventParser,
+    parse_events,
 )
 from .parser import (
     parse,
     ASTBuilder,
     render_ast,
 )
-
+from .renderer import (
+    BaseRenderer,
+    DjotRenderer,
+    DjotLayoutState,
+    render_djot,
+    HTMLRenderer,
+    render_html,
+    MarkdownRenderer,
+    render_markdown,
+)
 from .ast import (
     AstNode,
     Attributes,
@@ -76,13 +85,4 @@ from .ast import (
     Url,
     Verbatim,
     Visitor,
-)
-from .renderer import (
-    DjotRenderer,
-    DjotLayoutState,
-    render_djot,
-    HTMLRenderer,
-    render_html,
-    MarkdownRenderer,
-    render_markdown,
 )

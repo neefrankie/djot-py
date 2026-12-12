@@ -1,3 +1,6 @@
+from .renderer import (
+    BaseRenderer,
+)
 from .djot import (
     DjotRenderer,
     DjotLayoutState,
