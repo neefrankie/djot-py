@@ -87,6 +87,11 @@ def parse_separator_row(
     if cursor.is_pipe(search_start):
         search_start += 1 # after starting pipe.
 
+    # In djot.js it says "skip | and any initial space in the cell"
+    # but it doesn't perform any space skipping.
+    # I guess it indeed permits space between pipe and first dash.
+    search_start += cursor.peek_indent(search_start)
+
     sep_found = False
 
     # Try to find all patterns like `:---: |   `.
@@ -175,7 +180,7 @@ def parse_data_cell(inline_parser: InlineParser, pipe_start: int, limit: int) ->
 
     search_start = pipe_start + 1 # after pipe
 
-    search_start = inline_parser.state.cursor.skip_space_tab(search_start)
+    search_start += inline_parser.state.cursor.peek_indent(search_start)
 
     nextbar = scan_table_pipe(
         inline_parser.state.cursor,
