@@ -2,7 +2,7 @@ from typing import List
 import unittest
 
 from djot.renderer import render_typst
-from djot.parser import parse, render_ast
+from djot.parser import parse
 from djot.ast import (
     Doc,
     Block,
@@ -23,6 +23,7 @@ rendering the light markup format [djot](https://djot.net).
 """.lstrip()
 
 CJK = "那天在街角，穿灰制服的分发员拦住我，递来一把倒扣的伞。“你的配给，”他说，语气像在发面包券。伞骨外翻，银白金属泛着冷光，像一朵被强行撕开的机械花。我接过它，输液管自动缠上手腕，针头无声刺入皮肤。液体冰凉，却带着微弱的搏动，仿佛另一颗心脏在我血管里跳动。"
+
 
 def mkdoc(children: List[Block]) -> Doc:
     return Doc(
@@ -364,20 +365,22 @@ Pythagoras proved
 First [^bar]
 Second [^bar]
 
-[^bar]: baz
+[^bar]: This is a
+note
+
+  second par
 """
         expected = """
-First #footnote[baz] <fn1>
+First #footnote[This is a
+note
+
+second par] <fn1>
 Second @fn1
 """.lstrip()
         doc = parse(text)
-        print(render_ast(doc))
         actual = render_typst(doc)
-        print(actual)
         self.assertEqual(actual, expected)
-                
 
-    
 
 
 if __name__ == "__main__":
