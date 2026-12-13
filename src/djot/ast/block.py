@@ -62,6 +62,25 @@ class Caption(BlockContainer[Inline]):
     
 @dataclass(kw_only=True)
 class Figure(BlockContainer[Block]):
+    """
+    Figure is a Div element tailored for figure.
+
+    A figure could have anything inside it with a Caption
+    at the end.
+
+    If you put a Table and a Caption inside a Figure,
+    Figure will take the Caption as it have higher precedence.
+
+    ::: figure
+    | a | b |
+    | --- | --- |
+
+    ^ Caption
+    :::
+
+    When a Caption follows a Table, it usually goes to Table.
+    However, when they are inside a Figure, Figure will take the Caption.
+    """
     caption: Caption | None = None
     tag: str = 'figure'
 
