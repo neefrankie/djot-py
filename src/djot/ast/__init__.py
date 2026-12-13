@@ -8,6 +8,8 @@ from .base import (
     Attributes,
     Inline,
     Block,
+    InlineContainer,
+    BlockContainer,
 )
 from .doc import (
     Doc,
@@ -76,6 +78,7 @@ from .inline import (
 )
 from .walk import (
     walk,
+    transform,
     iter_string_content,
     get_string_content,
 )
