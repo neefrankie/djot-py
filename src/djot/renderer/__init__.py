@@ -16,5 +16,7 @@ from .markdown import (
 )
 from .typst import (
     TypstRenderer,
-    render_typst
+    render_typst,
+    TypstRenderOptions,
+    TypstMode,
 )

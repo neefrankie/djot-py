@@ -491,12 +491,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             col = len(rows[0].children)
         context.lit(f'columns: {col},')
         
-        for i, row in enumerate(rows):
-            print(f'{i}: is head: {row.head}')
-            # Skip separator row
-            if not row.head and i > 0 and rows[i-1].head:
-                continue
-
+        for row in rows:
             context.cr()
 
             if row.head:
@@ -520,6 +515,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
                 context.lit('),')
 
         if node.caption:
+            context.cr()
             context.lit(f'table.cell(colspan: {col})')
             context.lit('[')
             self.render_children(node.caption.children, context)
