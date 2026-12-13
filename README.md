@@ -120,7 +120,8 @@ To render AST, use any of the built-in renderers:
 from djot import (
     HTMLRenderer,
     DjotRenderer,
-    MarkdownRenderer
+    MarkdownRenderer,
+    TypstRenderer,
 )
 
 html = HTMLRenderer().render(ast)
@@ -128,6 +129,8 @@ html = HTMLRenderer().render(ast)
 djot = DjotRenderer().render(ast)
 
 markdown = MarkdownRenderer().render(ast)
+
+typst = TypstRenderer().render(ast)
 ```
 
 More renderers will be added in the future.
@@ -135,7 +138,45 @@ More renderers will be added in the future.
 
 ## Differences from Djot.js
 
-- Support for comment is deliberately dropped.
+### Figure
+
+Navtively support a Figure element:
+
+```djot
+::: figure
+
+![](image.png)
+
+^ Caption
+:::
+```
+
+You can put anything inside Figure. In html it will be rendered into `<figure>` and `<figcaption>`.
+
+In djot.js, if you put a `^ caption` after table, the caption will be teated as html table's caption element.
+In other cases caption will be silently dropped. In djot-py, however, this table-caption syntax is also followed.
+When you a table and caption inside figure, however, it behaves slightly different:
+
+```djot
+::: figure
+
+| a | b |
+|---|---|
+| c | d |
+
+^ Table 1
+:::
+```
+
+The caption will be given to figure rather than table. In other words, figure has higher precedence over table when they used together.
+If you simply need the table-caption capability, just write table and caption in normal text flow, without wrapping inside a figure.
+
+When a `^ caption` appears neither inside a figure nor inside a table, it will be treated as a plain paragraph.
+`DjotRenderer` will drop the `^ ` symbol after rendering.
+
+### Comment
+
+Support for comment is deliberately dropped.
 
 ## TODO for new syntax
 
