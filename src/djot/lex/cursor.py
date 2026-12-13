@@ -267,12 +267,6 @@ class Cursor:
 
         return newpos - start
 
-    def skip_space_tab(self, pos: int) -> int:
-        while pos < self.length and self.src[pos] in self._SPACE_TAB:
-            pos += 1
-
-        return pos
-
 
     # === Whitespace ===
 
