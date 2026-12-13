@@ -356,7 +356,6 @@ class TableRule(BlockRule):
             return OpenResult.not_matched()
 
         events.extend(row_parsed)
-        print(f'Row events: {len(events)}')
 
         cursor.advance_pos(cursor.line_end)
 
