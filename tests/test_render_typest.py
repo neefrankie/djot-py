@@ -1,7 +1,7 @@
 from typing import List
 import unittest
 
-from djot.renderer import render_typst
+from djot.renderer import render_typst, TypstRenderOptions
 from djot.parser import parse
 from djot.ast import (
     Doc,
@@ -12,6 +12,9 @@ from djot.ast import (
     ListItem,
     OLStyle,
 )
+
+def render(doc: Doc):
+    return render_typst(doc, TypstRenderOptions(use_mitex=False))
 
 CICERO = "Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore veritatis superlongunbreakablewordthatwontfitononeline."
 
@@ -57,7 +60,7 @@ class TestBlockNode(unittest.TestCase):
         text = "hello *world*\n\nfoo"
         expected = "hello *world*\n\nfoo\n"
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_blockquote(self):
@@ -72,14 +75,14 @@ hi
 ]
 """.lstrip()
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_heading(self):
         text = "## hello\n## there\nlazy\n"
         expected = "== hello there lazy\n"
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_reference_definition(self):
@@ -90,28 +93,30 @@ hi
 ]
 """.lstrip()
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_table(self):
-        text = f"| a | b |\n|--|--:|\n|33|2|\n\n^ caption"
+        text = """
+| a | b |
+|--|--:|
+|33|2|
+
+^ caption
+"""
         expected = """
-#figure(
-  #table(
-    columns: 2,
-    table.header(
-      [a], table.cell(align: right)[b],
-    ),
-    [33], table.cell(align: right)[2],
+#table(
+  columns: 2,
+  table.header(
+    [a], table.cell(align: right)[b],
   ),
-  caption: [caption],
+  [33], table.cell(align: right)[2],
+  table.cell(colspan: 2)[caption],
 )
 """.lstrip()
 
         doc = parse(text)
-
-        actual = render_typst(doc)
-
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_code_block(self):
@@ -123,7 +128,7 @@ if x == 3:
 ```
 """.lstrip()
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_list_items(self):
@@ -148,7 +153,7 @@ if x == 3:
     two
 """.lstrip()
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_definition_list(self):
@@ -161,14 +166,14 @@ if x == 3:
 / orange: A citrus fruit.
 """.lstrip()
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_thematic_break(self):
         text = " - - - -\n"
         expected = "#divider()\n"
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_figure(self):
@@ -187,14 +192,14 @@ if x == 3:
 )
 """.lstrip()
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
 #     def test_block_attributes(self):
 #         text = "{.foo}\n{#bar\n .baz}\nHello"
 #         expected = "{.foo .baz #bar}\nHello\n"
 #         doc = parse(text)
-#         actual = render_typst(doc)
+#         actual = render(doc)
 #         self.assertEqual(actual, expected)
 
     
@@ -203,14 +208,14 @@ class TestInlineNode(unittest.TestCase):
         text = "x ``` hello ``there ``` x"
         expected = "x ` hello ``there ` x\n"
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_inline_math(self):
         text = "Einstein derived $`e=mc^2`"
         expected = 'Einstein derived #mi("e=mc^2")\n'
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_block_math(self):
@@ -223,7 +228,7 @@ Pythagoras proved
 `)
 """.lstrip()
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
 
@@ -239,7 +244,7 @@ Pythagoras proved
 
     #     doc = parse(text)
 
-    #     actual = render_typst(doc)
+    #     actual = render(doc)
 
     #     self.assertEqual(actual, expected)
 
@@ -249,7 +254,7 @@ Pythagoras proved
 
         doc = parse(text)
 
-        actual = render_typst(doc)
+        actual = render(doc)
 
         self.assertEqual(actual, expected)
             
@@ -257,56 +262,56 @@ Pythagoras proved
 #     def test_auto_email(self):
 #         text = '<me@example.com>'
 #         doc = parse(text)
-#         actual = render_typst(doc)
+#         actual = render(doc)
 #         self.assertEqual(actual, text+'\n')
 
     def test_super_subscript(self):
         text = 'H~2~O e=mc^2^ test{^two words^}'
         expected = 'H#sub[2]O e=mc#sup[2] test#sup[two words]\n'
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_emphasis(self):
         text = '_hello *there*_ world'
         expected = '_hello *there*_ world\n'
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_mark(self):
         text = '{=hello=}'
         expected = '#highlighted[hello]\n'
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_inserted(self):
         text = '{+hello+}'
         expected = '#underline[hello]\n'
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_quoted(self):
         text = '"dog\'s breakfast"'
         expected = '"dog\'s breakfast"\n'
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
 #     def test_attributes(self):
 #         text = '{#foo .bar baz="bim"}\nhello'
 #         expected = '{#foo .bar baz="bim"}\nhello\n'
 #         doc = parse(text)
-#         actual = render_typst(doc)
+#         actual = render(doc)
 #         self.assertEqual(actual, expected)
 
 #     def test_spans(self):
 #         text = '[hi]{#foo .bar baz="bim"}'
 #         expected = '[hi]{#foo .bar baz="bim"}\n'
 #         doc = parse(text)
-#         actual = render_typst(doc)
+#         actual = render(doc)
 #         self.assertEqual(actual, expected)
 
     def test_inline_links(self):
@@ -317,7 +322,7 @@ Pythagoras proved
 ]
 """.lstrip()
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
         
 
@@ -329,35 +334,35 @@ Pythagoras proved
 ]
 """.lstrip()
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_inline_image(self):
         text = '![foobar](url)'
         expected = 'image("url")\n'
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
 #     def test_symbs(self):
 #         text = ':+1:'
 #         expected = ':+1:\n'
 #         doc = parse(text)
-#         actual = render_typst(doc)
+#         actual = render(doc)
 #         self.assertEqual(actual, expected)
 
     def test_ellipses(self):
         text = '...'
         expected = '...\n'
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_dashes(self):
         text = 'a---b--c'
         expected = 'a---b--c\n'
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
     def test_footnote_reference(self):
@@ -378,7 +383,7 @@ second par] <fn1>
 Second @fn1
 """.lstrip()
         doc = parse(text)
-        actual = render_typst(doc)
+        actual = render(doc)
         self.assertEqual(actual, expected)
 
 
