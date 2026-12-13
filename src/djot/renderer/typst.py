@@ -1,7 +1,6 @@
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from itertools import count
-import string
 from typing import Dict, Iterable, List, Tuple
 
 from djot.common import (
@@ -72,8 +71,6 @@ from .utils import (
 )
 from .renderer import BaseRenderer
 
-# Equivalent to JS regex `\w`, or [A-Za-z0-9_]
-WORD_CHARS = frozenset(string.ascii_letters + string.digits + '_')
 
 def default_counter():
     return count(1)
@@ -110,25 +107,12 @@ class TypeRenderContext:
     # How many characters are written on the current line
     column: int = 0
 
-    needs_blankline: bool = False
+    blankline_needed: bool = False
     buffer: List[str] = field(default_factory=list)
 
-    @contextmanager
-    def disabled_softbreak(self):
-        self.softbreak_disabled = True
-        try:
-            yield
-        finally:
-            self.softbreak_disabled = False
-
-    @contextmanager
-    def loose_state(self, new_loose: bool):
-        old = self.loose
-        self.loose = new_loose
-        try:
-            yield
-        finally:
-            self.loose = old
+    @property
+    def is_on_prefix(self) -> bool:
+        return self.column == self.prefix_end_col
 
     def get_reference_dest(self, label: str) -> str | None:
         reference = self.references.get(label, None)
@@ -144,19 +128,21 @@ class TypeRenderContext:
 
     def reset_prefixes(self):
         self.prefixes = []
+    
 
-    @property
-    def is_on_prefix(self) -> bool:
-        return self.column == self.prefix_end_col
+    @contextmanager
+    def disable_softbreak(self):
+        self.softbreak_disabled = True
+        try:
+            yield
+        finally:
+            self.softbreak_disabled = False
 
-    def starting_new_block(self) -> bool:
-        return (
-            self.column == 0
-            or self.column == self.prefix_end_col
-        )
+    def enable_blankline(self):
+        self.blankline_needed = True
 
-    def blankline(self, on: bool = True):
-        self.needs_blankline = on
+    def disable_blankline(self):
+        self.blankline_needed = False
 
     def lit(self, s: str):
         self.buffer.append(s)
@@ -235,10 +221,10 @@ class TypeRenderContext:
         # Only block node turns needs_blankline to True
         # after finishing rendering, which instructs
         # next block to render a blankline before rending itself.
-        if self.needs_blankline:
+        if self.blankline_needed:
             self.cr() # add \n if not at line start, and any prefix to newline
             self.newline() # add \n again and any prefix to next line.
-            self.needs_blankline = False
+            self.blankline_needed = False
 
     def add_blankline_if_missing(self):
         if not self.buffer:
@@ -267,14 +253,6 @@ class TypeRenderContext:
     def hard_break(self):
         self.lit(' \\') # add escape.
         self._add_newline() # add newline and any leading prefixes for next line.
-            
-
-    def is_previous_word_char(self) -> bool:
-        if not self.buffer:
-            return False
-        
-        s = self.buffer[-1]
-        return len(s) > 0 and s[-1] in WORD_CHARS
     
 
 class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
@@ -320,11 +298,9 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         return ''.join(ctx.buffer)
 
     def render_node(self, node: AstNode, ctx: TypeRenderContext):
-        print(f'render enter {node.tag}, blankline: {ctx.needs_blankline}')
         ctx.do_blank_lines()
 
         self.visit(node, ctx)
-        print(f'render leave {node.tag}')
 
     def render_children(self, children: Iterable[AstNode], ctx: TypeRenderContext):
         for child in children:
@@ -332,6 +308,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
 
     def fallback(self, node: AstNode, context: TypeRenderContext) -> None:
         raise Exception(f'No renderer defined  for node type {node.tag}')
+                
 
     def doc(self, node: Doc, context: TypeRenderContext) -> None:
         self.render_children(node.children, context)
@@ -340,22 +317,19 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         context.cr()
 
     def para(self, node: Para, context: TypeRenderContext) -> None:
-        if context.loose:
-            self.render_children(node.children, context)
-            context.blankline()
-        else:
-            self.render_children(node.children, context)
+        self.render_children(node.children, context)
+        context.enable_blankline()
 
     def heading(self, node: Heading, context: TypeRenderContext) -> None:
         equals = '=' * node.level
         context.lit(equals + ' ')
-        with context.disabled_softbreak():
+        with context.disable_softbreak():
             self.render_children(node.children, context)
-        context.blankline()
+        context.enable_blankline()
 
     def thematic_break(self, node: ThematicBreak, context: TypeRenderContext) -> None:
         context.lit(f'#divider()')
-        context.blankline()
+        context.enable_blankline()
 
     def section(self, node: Section, context: TypeRenderContext) -> None:
         self.render_children(node.children, context)
@@ -363,7 +337,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
     
     def div(self, node: Div, context: TypeRenderContext) -> None:
         self.render_children(node.children, context)
-        context.blankline()
+        context.enable_blankline()
 
     def figure(self, node: Figure, context: TypeRenderContext) -> None:
         context.lit('#figure(')
@@ -379,7 +353,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             # So manually turn it off.
             context.cr()
             self.render_children(node.children, context)
-            context.blankline(False)
+            context.disable_blankline()
             context.lit(',')
         if node.caption:
             context.cr()
@@ -388,7 +362,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         context.pop_prefix()
         context.cr()
         context.lit(')')
-        context.blankline()
+        context.enable_blankline()
 
     def code_block(self, node: CodeBlock, context: TypeRenderContext) -> None:
         ticks = verbatim_delim(node, 3)
@@ -400,7 +374,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         context.lit_lines(node.text)
         context.cr()
         context.lit(ticks)
-        context.blankline()
+        context.enable_blankline()
 
     def raw_block(self, node: RawBlock, context: TypeRenderContext) -> None:
         ticks = verbatim_delim(node, 3)
@@ -410,7 +384,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         context.lit_lines(node.text)
         context.cr()
         context.lit(ticks)
-        context.blankline()
+        context.enable_blankline()
 
     def block_quote(self, node: BlockQuote, context: TypeRenderContext) -> None:
         context.lit('#quote()[')
@@ -418,7 +392,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         self.render_children(node.children, context)
         context.cr()
         context.lit(']')
-        context.blankline()
+        context.enable_blankline()
 
 
     def ordered_list(self, node: OrderedList, context: TypeRenderContext) -> None:
@@ -429,13 +403,13 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
                 context.cr()
 
             context.lit('+')
-            context.blankline(False)
+            context.disable_blankline()
             context.space()
             context.push_prefix('  ')
             self.render_children(item.children, context)
             context.pop_prefix()
 
-        context.blankline()
+        context.enable_blankline()
 
     def bullet_list(self, node: BulletList, context: TypeRenderContext) -> None:
         items = node.children
@@ -445,13 +419,13 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
                 context.cr()
 
             context.lit('-')
-            context.blankline(False)
+            context.disable_blankline()
             context.space()
             context.push_prefix('  ')
             self.render_children(item.children, context)
             context.pop_prefix()
 
-        context.blankline()
+        context.enable_blankline()
 
     def task_list(self, node: TaskList, context: TypeRenderContext) -> None:
         items = node.children
@@ -463,7 +437,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
                 if loose:
                     context.newline()
 
-            context.blankline(False)
+            context.disable_blankline()
             check_marker = 'X' if item.checkbox == CheckboxStatus.CHECKED else ' '
             context.lit(f'- [{check_marker}]')
             context.space()
@@ -472,7 +446,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             context.pop_prefix()
 
         if not loose:
-            context.blankline()
+            context.enable_blankline()
     
     def definition_list(self, node: DefinitionList, context: TypeRenderContext) -> None:
         items = node.children
@@ -480,7 +454,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             if i > 0:
                 context.newline()
             context.lit('/')
-            context.blankline(False)
+            context.disable_blankline()
             context.space()
             self.term(item.term, context)
             context.lit(':')
@@ -543,7 +517,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             context.cr()
             context.lit(')')
         
-        context.blankline()
+        context.enable_blankline()
 
     def str_(self, node: Str, context: TypeRenderContext) -> None:
         context.out(node.text)
@@ -581,7 +555,7 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         context.lit(node.text)
         context.cr()
         context.lit('`)')
-        context.blankline()
+        context.enable_blankline()
 
     def url(self, node: Url, context: TypeRenderContext) -> None:
         # https://example.com
@@ -594,7 +568,6 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
     def footnote_reference(self, node: FootnoteReference, context: TypeRenderContext) -> None:
         # #footnote[https://typst.app/app] <fn>
         # @fn or #footnote(<fn>)
-        print(f'start handle footnote: {node.text}')
         label = node.text
         fnref, has_seen = context.fn_id_generator.generate(label)
         if has_seen:
@@ -603,14 +576,12 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
             context.lit('#footnote[')
             fn = context.footnotes.get(label, None)
             if fn:
-                # NOTE: here it might render any blocks, 
-                # turning needs_blankline to True, which is not desired.
+                # NOTE: here footnote children are paragraphs. Rendering them 
+                # might turn needs_blankline to True, which is not desired.
                 self.footnote(fn, context)
             context.lit(f']')
             context.space()
             context.lit(f'<{fnref}>')
-
-        print(f'end handle footnote: {node.text}')
 
     def smart_punctuation(self, node: SmartPunctuation, context: TypeRenderContext) -> None:
         context.lit(node.text)
@@ -731,9 +702,13 @@ class TypstRenderer(BaseRenderer, Visitor[TypeRenderContext, None]):
         context.lit('],')
 
     def footnote(self, node: Footnote, context: TypeRenderContext) -> None:
-        context.blankline(False)
+        # Typst footnote is inline. So if the source text has a lot of 
+        # paragraph and softbreaks/hardbreaks, the result might looks weird.
+        # However we cannot make too much assumption about the source text.
+        # Formatting should left to the user.
+        context.disable_blankline()
         self.render_children(node.children, context)
-        context.blankline(False)
+        context.disable_blankline()
 
     def reference(self, node: Reference, context: TypeRenderContext) -> None:
         pass
